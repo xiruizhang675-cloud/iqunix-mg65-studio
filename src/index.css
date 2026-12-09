@@ -39,8 +39,8 @@
   --md-on-error-container: #4c1d1a;
 
   /* Typography */
-  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
-  --font-mono: 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --font-mono: 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
 
   /* Radii (Material 3 scale) */
   --radius-sm: 8px;
@@ -109,6 +109,10 @@ select {
   border-bottom: 1px solid var(--md-outline-variant);
   -webkit-app-region: drag;
   flex-shrink: 0;
+}
+
+.app-shell.platform-mac .titlebar {
+  padding: 0 20px 0 88px;
 }
 
 .no-drag {

@@ -113,7 +113,17 @@ export class Mg65ViaClient {
       throw new Error(this.status.error);
     }
 
-    const dev = new HID.HID(ep.path);
+    let dev: HID.HID;
+    try {
+      dev = new HID.HID(ep.path);
+    } catch (err) {
+      const msg =
+        process.platform === 'darwin'
+          ? '无法打开 MG65 USB 接口：请在 macOS「系统设置 → 隐私与安全性 → 输入监控」中允许 MG65 Studio 后重新打开。'
+          : `无法打开 MG65 USB 接口：${err instanceof Error ? err.message : String(err)}`;
+      this.status = { ...this.status, connected: false, error: msg };
+      throw new Error(msg);
+    }
     this.device = dev;
     this.devicePath = ep.path;
     this.status = {

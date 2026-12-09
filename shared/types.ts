@@ -140,6 +140,7 @@ export interface RunningWindowInfo {
 }
 
 export interface Mg65Api {
+  platform: string;
   getDeviceStatus: () => Promise<DeviceStatus>;
   connectAndRead: () => Promise<{ status: DeviceStatus; snapshot: KeyboardSnapshot | null }>;
   setKeycode: (layer: number, row: number, col: number, keycode: number) => Promise<void>;

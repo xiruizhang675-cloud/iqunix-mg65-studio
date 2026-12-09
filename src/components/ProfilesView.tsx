@@ -121,17 +121,27 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
     }
   };
 
+  const isMac = window.mg65?.platform === 'darwin';
+
   const handleAddRule = async () => {
     const proc = ruleProc.trim();
     const targetPid = ruleProfileId || store.profiles[0]?.id;
     if (!proc || !targetPid) {
-      notify('请填写进程名（如 Code.exe）并选择目标方案', 'error');
+      notify(
+        isMac ? '请填写应用名（如 Visual Studio Code）并选择目标方案' : '请填写进程名（如 Code.exe）并选择目标方案',
+        'error',
+      );
       return;
     }
+    const normalizedProc = isMac
+      ? proc
+      : proc.toLowerCase().endsWith('.exe')
+        ? proc
+        : `${proc}.exe`;
     const nextRule: AutoSwitchRule = {
       id: `${Date.now()}`,
       enabled: true,
-      processName: proc.endsWith('.exe') ? proc : `${proc}.exe`,
+      processName: normalizedProc,
       label: ruleLabel.trim() || proc,
       profileId: targetPid,
       applyKeymap: ruleApplyKeymap,
@@ -352,7 +362,9 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
               <span style={{ fontSize: 15.5, fontWeight: 600 }}>前台应用自动切换</span>
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--md-on-surface-variant)', marginTop: 3 }}>
-              监测 Windows 当前活动窗口，切换到指定软件或游戏时自动应用对应灯效与键位方案
+              {isMac
+                ? '监测 macOS 当前前台应用，切换到指定软件时自动应用对应灯效与键位方案'
+                : '监测 Windows 当前活动窗口，切换到指定软件或游戏时自动应用对应灯效与键位方案'}
             </div>
           </div>
 
@@ -366,7 +378,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                   onRefreshStore(next);
                 }}
               />
-              关闭窗口时收起到托盘
+              {isMac ? '关闭窗口时收起到菜单栏' : '关闭窗口时收起到托盘'}
             </label>
 
             <label
@@ -427,7 +439,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
             <input
               className="input-field"
               style={{ width: 170, height: 32, fontFamily: 'var(--font-mono)' }}
-              placeholder="进程名如 Code.exe"
+              placeholder={isMac ? '应用名如 Safari' : '进程名如 Code.exe'}
               value={ruleProc}
               onChange={(e) => setRuleProc(e.target.value)}
             />

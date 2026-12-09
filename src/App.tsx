@@ -203,8 +203,10 @@ export default function App() {
     { id: 'tester', label: '按键测试', icon: <Activity size={18} strokeWidth={1.8} /> },
   ];
 
+  const isMac = window.mg65?.platform === 'darwin';
+
   return (
-    <div className="app-shell">
+    <div className={`app-shell ${isMac ? 'platform-mac' : ''}`}>
       {/* Top App Bar */}
       <header className="titlebar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -251,7 +253,7 @@ export default function App() {
           <button
             type="button"
             className="btn btn-ghost btn-sm"
-            title="收起到系统托盘"
+            title={isMac ? '收起到顶部菜单栏' : '收起到系统托盘'}
             onClick={() => void window.mg65.minimizeToTray()}
           >
             <Minimize2 size={14} />

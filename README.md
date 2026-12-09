@@ -44,7 +44,7 @@
 ### 环境要求
 - Node.js `>= 20`
 - pnpm `>= 10`（或 npm）
-- Windows 10 / 11 x64（`node-hid` 使用 N-API 预编译二进制，无需额外安装 Python 或 Visual Studio C++ 编译工具）
+- **macOS (Apple Silicon `arm64` / Intel `x64`)** 或 **Windows 10 / 11 `x64`**（`node-hid` 内置全平台 N-API 预编译二进制，无需额外安装 Python 或 C++ 编译工具）
 
 ### 安装与运行
 ```bash
@@ -57,9 +57,20 @@ pnpm start
 # 3. 热重载开发模式
 pnpm dev
 
-# 4. 打包为 Windows 单文件绿色版 .exe（产物输出至 release/）
+# 4. 打包 Windows 单文件绿色版 .exe
 pnpm package
+
+# 5. 打包 macOS Apple Silicon + Intel 安装包 (.dmg / .zip，需在 macOS 下运行)
+pnpm package:mac
 ```
+
+### macOS 使用说明
+- 直接从 [GitHub Releases](https://github.com/xiruizhang675-cloud/iqunix-mg65-studio/releases) 下载对应芯片架构的 `.dmg`（Apple Silicon 选 `arm64`，Intel 选 `x64`），拖入「应用程序」即可。
+- 因开源社区版未进行 Apple 付费公证签名，如首次打开提示「无法验证开发者」或「已损坏」，在终端运行一次即可解除隔离属性：
+  ```bash
+  xattr -cr "/Applications/MG65 Studio.app"
+  ```
+- 本地配置与出厂备份保存在 `~/Library/Application Support/iqunix-mg65-studio/mg65-studio-store.json`（Windows 为 `%APPDATA%\iqunix-mg65-studio\mg65-studio-store.json`）。
 
 > 如在中国大陆网络环境下下载 Electron 或打包组件较慢，可在执行安装或打包前临时配置镜像环境变量：
 > ```powershell

@@ -224,6 +224,7 @@ function startHotplugPolling(): void {
 }
 
 function createWindow(): void {
+  const isMac = process.platform === 'darwin';
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
@@ -232,12 +233,19 @@ function createWindow(): void {
     backgroundColor: '#F8F5EF',
     icon: loadAppIcon(),
     title: 'IQUNIX MG65 Studio',
-    titleBarStyle: 'hidden',
-    titleBarOverlay: {
-      color: '#F8F5EF',
-      symbolColor: '#3D3933',
-      height: 52,
-    },
+    ...(isMac
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 16, y: 18 },
+        }
+      : {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: {
+            color: '#F8F5EF',
+            symbolColor: '#3D3933',
+            height: 52,
+          },
+        }),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
@@ -263,6 +271,56 @@ function createWindow(): void {
       mainWindow?.hide();
     }
   });
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+  });
+}
+
+function setupMacAppMenu(): void {
+  if (process.platform !== 'darwin') return;
+  const template: Electron.MenuItemConstructorOptions[] = [
+    {
+      label: app.name,
+      submenu: [
+        { role: 'about', label: '关于 IQUNIX MG65 Studio' },
+        { type: 'separator' },
+        { role: 'hide', label: '隐藏窗口' },
+        { role: 'hideOthers', label: '隐藏其他' },
+        { role: 'unhide', label: '全部显示' },
+        { type: 'separator' },
+        {
+          label: '退出 IQUNIX MG65 Studio',
+          accelerator: 'Command+Q',
+          click: () => {
+            isQuitting = true;
+            app.quit();
+          },
+        },
+      ],
+    },
+    {
+      label: '编辑',
+      submenu: [
+        { role: 'undo', label: '撤销' },
+        { role: 'redo', label: '重做' },
+        { type: 'separator' },
+        { role: 'cut', label: '剪切' },
+        { role: 'copy', label: '复制' },
+        { role: 'paste', label: '粘贴' },
+        { role: 'selectAll', label: '全选' },
+      ],
+    },
+    {
+      label: '窗口',
+      submenu: [
+        { role: 'minimize', label: '最小化' },
+        { role: 'zoom', label: '缩放' },
+        { role: 'close', label: '关闭窗口' },
+      ],
+    },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
 }
 
 function registerIpc(): void {
@@ -429,12 +487,17 @@ if (!gotLock) {
       void handleForegroundProcessChange(procName);
     });
 
+    setupMacAppMenu();
     registerIpc();
     createWindow();
 
     const appIcon = loadAppIcon();
-    tray = new Tray(appIcon.isEmpty() ? appIcon : appIcon.resize({ width: 16, height: 16 }));
+    const traySize = process.platform === 'darwin' ? 18 : 16;
+    tray = new Tray(
+      appIcon.isEmpty() ? appIcon : appIcon.resize({ width: traySize, height: traySize }),
+    );
     tray.on('double-click', () => {
+      if (!mainWindow) createWindow();
       mainWindow?.show();
       mainWindow?.focus();
     });
@@ -442,6 +505,21 @@ if (!gotLock) {
 
     syncWatcherState();
     startHotplugPolling();
+  });
+
+  app.on('activate', () => {
+    if (!mainWindow) {
+      createWindow();
+    } else {
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  app.on('window-all-closed', () => {
+    if (!store?.getData().settings.minimizeToTray) {
+      app.quit();
+    }
   });
 
   app.on('before-quit', () => {

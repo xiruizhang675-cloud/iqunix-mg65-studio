@@ -1,4 +1,6 @@
+strictDepBuilds: false
 allowBuilds:
   electron: true
   esbuild: true
   node-hid: true
+  electron-winstaller: false

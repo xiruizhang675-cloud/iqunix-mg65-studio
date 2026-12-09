@@ -327,10 +327,10 @@ export const KeymapView: React.FC<KeymapViewProps> = ({
               </div>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 {[
-                  { label: 'Ctrl', val: modCtrl, set: setModCtrl },
-                  { label: 'Shift', val: modShift, set: setModShift },
-                  { label: 'Alt', val: modAlt, set: setModAlt },
-                  { label: 'Win', val: modGui, set: setModGui },
+                  { label: window.mg65?.platform === 'darwin' ? '⌃ Ctrl' : 'Ctrl', val: modCtrl, set: setModCtrl },
+                  { label: window.mg65?.platform === 'darwin' ? '⇧ Shift' : 'Shift', val: modShift, set: setModShift },
+                  { label: window.mg65?.platform === 'darwin' ? '⌥ Opt' : 'Alt', val: modAlt, set: setModAlt },
+                  { label: window.mg65?.platform === 'darwin' ? '⌘ Cmd' : 'Win', val: modGui, set: setModGui },
                 ].map((m) => (
                   <button
                     key={m.label}

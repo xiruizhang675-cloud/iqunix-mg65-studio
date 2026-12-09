@@ -2,12 +2,14 @@ import { spawn, execFile, type ChildProcessWithoutNullStreams } from 'node:child
 import type { RunningWindowInfo } from '../shared/types';
 
 /**
- * Persistent lightweight Windows foreground process watcher.
- * Spawns a single hidden PowerShell script ONLY when Auto-Switch is enabled,
- * polling GetForegroundWindow every 900ms and emitting a line only when process changes.
+ * Cross-platform lightweight foreground application watcher:
+ * - Windows: single hidden PowerShell Win32 GetForegroundWindow loop (emits on change)
+ * - macOS: lightweight AppleScript (osascript) polling of System Events frontmost app
  */
 export class ForegroundWindowWatcher {
   private proc: ChildProcessWithoutNullStreams | null = null;
+  private macTimer: NodeJS.Timeout | null = null;
+  private lastMacApp = '';
   private onChange: (processName: string) => void;
 
   constructor(onChange: (processName: string) => void) {
@@ -15,7 +17,40 @@ export class ForegroundWindowWatcher {
   }
 
   public start(): void {
-    if (this.proc || process.platform !== 'win32') return;
+    if (process.platform === 'win32') {
+      this.startWindows();
+    } else if (process.platform === 'darwin') {
+      this.startMac();
+    }
+  }
+
+  private startMac(): void {
+    if (this.macTimer) return;
+    this.lastMacApp = '';
+    const poll = () => {
+      execFile(
+        'osascript',
+        [
+          '-e',
+          'tell application "System Events" to get name of first application process whose frontmost is true',
+        ],
+        { timeout: 2000 },
+        (err, stdout) => {
+          if (err) return;
+          const name = stdout.trim();
+          if (name && name !== this.lastMacApp) {
+            this.lastMacApp = name;
+            this.onChange(name);
+          }
+        },
+      );
+    };
+    poll();
+    this.macTimer = setInterval(poll, 1200);
+  }
+
+  private startWindows(): void {
+    if (this.proc) return;
 
     const script = `
 Add-Type @"
@@ -83,14 +118,45 @@ while ($true) {
       }
       this.proc = null;
     }
+    if (this.macTimer) {
+      clearInterval(this.macTimer);
+      this.macTimer = null;
+      this.lastMacApp = '';
+    }
   }
 
   public static listRunningWindows(): Promise<RunningWindowInfo[]> {
     return new Promise((resolve) => {
+      if (process.platform === 'darwin') {
+        execFile(
+          'osascript',
+          [
+            '-e',
+            'tell application "System Events" to get name of every application process whose background only is false',
+          ],
+          { timeout: 4000 },
+          (err, stdout) => {
+            if (err || !stdout.trim()) {
+              resolve([]);
+              return;
+            }
+            const names = stdout
+              .trim()
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean);
+            const unique = Array.from(new Set(names)).sort();
+            resolve(unique.map((name) => ({ processName: name, title: name })));
+          },
+        );
+        return;
+      }
+
       if (process.platform !== 'win32') {
         resolve([]);
         return;
       }
+
       const cmd = `
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 Get-Process | Where-Object { $_.MainWindowHandle -ne 0 -and $_.MainWindowTitle -ne '' } |

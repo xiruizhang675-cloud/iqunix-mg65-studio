@@ -11,6 +11,7 @@ import type {
 } from '../shared/types';
 
 const api: Mg65Api = {
+  platform: process.platform,
   getDeviceStatus: () => ipcRenderer.invoke('mg65:get-status'),
   connectAndRead: () => ipcRenderer.invoke('mg65:connect-and-read'),
   setKeycode: (layer, row, col, keycode) =>

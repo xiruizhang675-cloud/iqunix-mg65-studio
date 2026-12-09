@@ -1,0 +1,126 @@
+name: Build & Release (macOS + Windows)
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing or new tag name to attach artifacts to (e.g. v1.1.0)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS (Apple Silicon & Intel)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & Build macOS DMG / ZIP (arm64 + x64)
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: |
+          npx tsc --noEmit
+          pnpm run package:mac
+
+      - name: Upload macOS build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-artifacts
+          path: |
+            release/*.dmg
+            release/*.zip
+
+  build-windows:
+    name: Build Windows (x64 Portable)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Typecheck & Build Windows Portable EXE
+        run: |
+          npx tsc --noEmit
+          pnpm run package
+
+      - name: Upload Windows build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-artifacts
+          path: release/*.exe
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          ls -lh artifacts/
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" artifacts/* --clobber
+          else
+            gh release create "$TAG_NAME" artifacts/* \
+              --title "IQUNIX MG65 Studio $TAG_NAME" \
+              --notes "## IQUNIX MG65 Studio $TAG_NAME
+
+原生支持 **macOS (Apple Silicon arm64 & Intel x64)** 与 **Windows (x64)** 双平台的 IQUNIX MG65 本地桌面驱动。
+
+### 下载说明
+- **macOS (M1 / M2 / M3 / M4)**: 下载 \`*-mac-arm64.dmg\`
+- **macOS (Intel)**: 下载 \`*-mac-x64.dmg\`
+- **Windows (64位 绿色免安装)**: 下载 \`*-win-x64-portable.exe\`
+
+> **macOS 首次打开提示**：由于开源社区版本未购买 Apple 付费开发者证书签名，若 macOS 提示「已损坏」或「无法验证开发者」，请将应用拖入 \`Applications\` 后在终端执行一次：
+> \`\`\`bash
+> xattr -cr \"/Applications/MG65 Studio.app\"
+> \`\`\`
+> 如开启前台应用自动切换功能，请在「系统设置 → 隐私与安全性 → 自动化 / 辅助功能」中允许 MG65 Studio。"
+          fi
