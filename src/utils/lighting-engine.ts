@@ -1,0 +1,315 @@
+import { MG65_KEYS } from '../../shared/mg65-layout';
+import type { LightingState } from '../../shared/types';
+import { qmkHsvToRgb } from './color';
+
+export interface RgbColor {
+  r: number;
+  g: number;
+  b: number;
+  intensity: number; // 0..1 normalized brightness of this key
+}
+
+export interface KeyTrigger {
+  x: number;
+  y: number;
+  keyIndex: number;
+  time: number; // seconds
+  hue: number;
+}
+
+const BOARD_W = 18.25;
+const BOARD_H = 5.0;
+const CX = 8.4;
+const CY = 2.4;
+
+// Precomputed normalized center for every physical key
+export const KEY_CENTERS = MG65_KEYS.map((k, idx) => ({
+  id: k.id,
+  idx,
+  x: k.x + k.w / 2,
+  y: k.y + k.h / 2,
+  row: Math.round(k.y),
+  seed: Math.sin((idx + 1) * 12.9898) * 43758.5453,
+}));
+
+export const REACTIVE_EFFECTS = new Set([7, 8, 9, 17]);
+
+function fract(v: number): number {
+  return v - Math.floor(v);
+}
+
+/**
+ * Evaluates real-time RGB color for every single physical key of the MG65
+ * across all 19 hardware lighting modes at timestamp `timeSec`.
+ */
+export function computePerKeyFrame(
+  lighting: LightingState,
+  timeSec: number,
+  triggers: KeyTrigger[],
+): RgbColor[] {
+  const { effect, brightness, speed, hue, saturation } = lighting;
+  const master = Math.max(0, Math.min(9, brightness)) / 9;
+
+  if (effect === 0 || master <= 0.001) {
+    return KEY_CENTERS.map(() => ({ r: 0, g: 0, b: 0, intensity: 0 }));
+  }
+
+  // Speed factor mapped from 0..4 -> smooth real-world tempo
+  const spd = 0.45 + speed * 0.42;
+  const t = timeSec * spd;
+  const baseRgb = qmkHsvToRgb(hue, saturation, 255);
+
+  return KEY_CENTERS.map((k) => {
+    let r = baseRgb.r;
+    let g = baseRgb.g;
+    let b = baseRgb.b;
+    let level = 1.0;
+
+    switch (effect) {
+      case 1: {
+        // WAVE_MODE: smooth horizontal rainbow sweep
+        const h = (k.x / BOARD_W) * 255 - t * 68;
+        const c = qmkHsvToRgb(h, Math.max(190, saturation), 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 2: {
+        // COLOUR_CLOUD_MODE: drifting organic 2D chromatic clouds
+        const wave =
+          Math.sin(k.x * 0.35 + t * 1.1) +
+          Math.cos(k.y * 0.7 - t * 0.85) +
+          Math.sin((k.x + k.y) * 0.25 + t * 0.6);
+        const h = hue + wave * 42 + t * 18;
+        const c = qmkHsvToRgb(h, Math.max(175, saturation), 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        level = 0.72 + 0.28 * Math.sin(k.x * 0.4 - t * 1.3 + k.y);
+        break;
+      }
+      case 3: {
+        // VORTEX_MODE: rotating color vortex around keyboard center
+        const dx = k.x - CX;
+        const dy = (k.y - CY) * 1.7;
+        const angle = Math.atan2(dy, dx);
+        const dist = Math.hypot(dx, dy);
+        const h = ((angle / (Math.PI * 2)) * 255) + dist * 12 - t * 80;
+        const c = qmkHsvToRgb(h, 230, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 4: {
+        // MIX_COLOUR_MODE: unified full-board spectrum fade
+        const c = qmkHsvToRgb(t * 36, Math.max(200, saturation), 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 5: {
+        // BREATHE_MODE: smooth cosine breathing in chosen hue
+        level = 0.12 + 0.88 * (0.5 - 0.5 * Math.cos(t * 2.1));
+        break;
+      }
+      case 6: {
+        // LIGHT_MODE: pure steady backlight
+        level = 1.0;
+        break;
+      }
+      case 7: {
+        // SLOWLY_OFF_MODE: pressed key illuminates and slowly fades out
+        let acc = 0;
+        for (const tr of triggers) {
+          const age = timeSec - tr.time;
+          if (age < 0 || age > 2.2) continue;
+          const dist = Math.hypot(k.x - tr.x, k.y - tr.y);
+          if (dist < 0.75) {
+            acc = Math.max(acc, Math.pow(1 - age / 2.2, 1.8));
+          }
+        }
+        level = acc;
+        break;
+      }
+      case 8: {
+        // STONE_MODE: concentric water ripple spreading from pressed key
+        let acc = 0;
+        let hitHue = hue;
+        for (const tr of triggers) {
+          const age = timeSec - tr.time;
+          if (age < 0 || age > 2.4) continue;
+          const dist = Math.hypot(k.x - tr.x, (k.y - tr.y) * 1.25);
+          const radius = age * (6.5 + speed * 2.0);
+          const band = Math.exp(-Math.pow((dist - radius) * 1.25, 2));
+          const fade = Math.max(0, 1 - age / 2.4);
+          const val = band * fade;
+          if (val > acc) {
+            acc = val;
+            hitHue = tr.hue;
+          }
+        }
+        const c = qmkHsvToRgb(hitHue, saturation, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        level = acc;
+        break;
+      }
+      case 9: {
+        // LASER_MODE: horizontal laser shot along the triggered row
+        let acc = 0;
+        let hitHue = hue;
+        for (const tr of triggers) {
+          const age = timeSec - tr.time;
+          if (age < 0 || age > 1.5) continue;
+          if (Math.abs(k.y - tr.y) > 0.65) continue;
+          const distX = Math.abs(k.x - tr.x);
+          const beam = age * (14 + speed * 4);
+          const pulse = Math.exp(-Math.pow((distX - beam) * 0.9, 2)) * (1 - age / 1.5);
+          if (pulse > acc) {
+            acc = pulse;
+            hitHue = tr.hue;
+          }
+        }
+        const c = qmkHsvToRgb(hitHue, saturation, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        level = acc;
+        break;
+      }
+      case 10: {
+        // STARRY_MODE: calm twinkling night stars across random keys
+        const phase = fract(k.seed) * Math.PI * 2;
+        const rate = 1.4 + fract(k.seed * 3.1) * 2.2;
+        const s = Math.sin(t * rate + phase);
+        level = s > 0.35 ? Math.pow((s - 0.35) / 0.65, 2.0) : 0.04;
+        const c = qmkHsvToRgb(hue + fract(k.seed * 7.3) * 35, saturation, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 11: {
+        // FLOWERS_OPEN_MODE: blooming multi-hue floral petals
+        const dx = k.x - CX;
+        const dy = (k.y - CY) * 1.5;
+        const angle = Math.atan2(dy, dx);
+        const dist = Math.hypot(dx, dy);
+        const petal = 0.5 + 0.5 * Math.sin(angle * 5 + dist * 0.6 - t * 2.4);
+        const h = hue + dist * 20 + t * 35;
+        const c = qmkHsvToRgb(h, 215, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        level = 0.25 + 0.75 * petal;
+        break;
+      }
+      case 12: {
+        // TRAVERSE_MODE: luminous runner weaving across keys sequentially
+        const total = KEY_CENTERS.length;
+        const head = (t * 22) % total;
+        let diff = head - k.idx;
+        if (diff < 0) diff += total;
+        level = diff < 12 ? Math.pow(1 - diff / 12, 1.7) : 0.06;
+        const c = qmkHsvToRgb(hue + k.idx * 3.5 + t * 20, Math.max(180, saturation), 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 13: {
+        // WAVE_BAR_MODE: symmetrical oscillating wave bars
+        const symX = Math.abs(k.x - CX);
+        const barHeight = 2.5 + 2.3 * Math.sin(symX * 0.55 - t * 3.0);
+        const fromBottom = BOARD_H - k.y;
+        level = fromBottom <= barHeight ? 0.95 : Math.max(0.06, 1 - (fromBottom - barHeight) * 0.75);
+        const c = qmkHsvToRgb(hue + symX * 16 + t * 28, Math.max(190, saturation), 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 14: {
+        // METEOR_MODE: diagonal streaking meteors with tails
+        const diag = k.x * 0.85 + k.y * 1.1;
+        const pos = (t * 9.5) % 26;
+        let d = pos - diag;
+        if (d < -13) d += 26;
+        if (d > 13) d -= 26;
+        level = d >= 0 && d < 6.5 ? Math.pow(1 - d / 6.5, 2.0) : 0.05;
+        const c = qmkHsvToRgb(hue + diag * 9, saturation, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 15: {
+        // RAIN_MODE: vertical raindrops sliding down columns
+        const colBucket = Math.floor(k.x);
+        const colSeed = fract(Math.sin((colBucket + 1) * 78.233) * 43758.5453);
+        const dropY = ((t * (2.6 + colSeed * 2.2) + colSeed * 12) % 8.5) - 1.5;
+        const d = dropY - k.y;
+        level = d >= 0 && d < 2.6 ? Math.pow(1 - d / 2.6, 1.8) : 0.04;
+        const c = qmkHsvToRgb(hue + colBucket * 11 + t * 14, Math.max(160, saturation), 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      case 16: {
+        // SCAN_MODE: radar vertical light bar scanning left <-> right
+        const scanX = (0.5 + 0.5 * Math.sin(t * 2.0)) * BOARD_W;
+        const dist = Math.abs(k.x - scanX);
+        level = Math.max(0.06, Math.exp(-Math.pow(dist * 0.65, 2)));
+        break;
+      }
+      case 17: {
+        // TRIGGER_COLOUR_MODE: reactive chromatic burst per key
+        let acc = 0;
+        let hitHue = hue;
+        for (const tr of triggers) {
+          const age = timeSec - tr.time;
+          if (age < 0 || age > 2.0) continue;
+          const dist = Math.hypot(k.x - tr.x, k.y - tr.y);
+          if (dist < 1.15) {
+            const val = Math.pow(1 - age / 2.0, 1.5) * (1 - dist * 0.45);
+            if (val > acc) {
+              acc = val;
+              hitHue = tr.hue;
+            }
+          }
+        }
+        const c = qmkHsvToRgb(hitHue, 235, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        level = acc;
+        break;
+      }
+      case 18: {
+        // CENTER_SPREAD_MODE: continuous concentric spectrum radiating from center
+        const dist = Math.hypot(k.x - CX, (k.y - CY) * 1.55);
+        const h = dist * 22 - t * 72 + hue;
+        const c = qmkHsvToRgb(h, Math.max(200, saturation), 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
+        break;
+      }
+      default:
+        break;
+    }
+
+    const finalIntensity = Math.max(0, Math.min(1, level * master));
+    return {
+      r: Math.round(r * finalIntensity),
+      g: Math.round(g * finalIntensity),
+      b: Math.round(b * finalIntensity),
+      intensity: finalIntensity,
+    };
+  });
+}

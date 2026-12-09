@@ -1,0 +1,453 @@
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  nativeImage,
+  Tray,
+} from 'electron';
+import fs from 'node:fs';
+import path from 'node:path';
+import { Mg65ViaClient } from './via-hid';
+import { LocalStore } from './store';
+import { ForegroundWindowWatcher } from './window-watcher';
+import type {
+  AppSettings,
+  AutoSwitchRule,
+  KeyboardSnapshot,
+  LightingState,
+  MacroSlot,
+  Profile,
+} from '../shared/types';
+
+let mainWindow: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let isQuitting = false;
+
+const via = new Mg65ViaClient();
+let store: LocalStore;
+let watcher: ForegroundWindowWatcher;
+let hotplugTimer: NodeJS.Timeout | null = null;
+let lastAutoAppliedProfileId: string | null = null;
+
+function loadAppIcon(): Electron.NativeImage {
+  const candidates = [
+    path.join(__dirname, '..', 'build', 'icon.png'),
+    path.join(__dirname, '..', 'build', 'icon.ico'),
+  ];
+  for (const p of candidates) {
+    if (fs.existsSync(p)) {
+      const img = nativeImage.createFromPath(p);
+      if (!img.isEmpty()) return img;
+    }
+  }
+  return nativeImage.createEmpty();
+}
+
+function sendToRenderer(channel: string, payload: unknown): void {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(channel, payload);
+  }
+}
+
+function rebuildTrayMenu(): void {
+  if (!tray) return;
+  const data = store.getData();
+  const status = via.getStatus();
+
+  const profileItems: Electron.MenuItemConstructorOptions[] =
+    data.profiles.length > 0
+      ? data.profiles.map((p) => ({
+          label: p.name,
+          type: 'radio',
+          checked: data.settings.activeProfileId === p.id,
+          enabled: status.connected,
+          click: async () => {
+            try {
+              const snap = await applyProfileInternal(p.id, {
+                applyKeymap: true,
+                applyLighting: true,
+                applyMacros: true,
+              });
+              sendToRenderer('mg65:snapshot-updated', snap);
+            } catch {
+              // ignore tray error
+            }
+          },
+        }))
+      : [{ label: '暂无已保存方案', enabled: false }];
+
+  const menu = Menu.buildFromTemplate([
+    {
+      label: status.connected
+        ? `● MG65 已连接 (VIA v${status.protocolVersion})`
+        : '○ MG65 未连接 (请使用 USB 有线)',
+      enabled: false,
+    },
+    { type: 'separator' },
+    { label: '快速切换配置方案', submenu: profileItems },
+    {
+      label: '前台应用自动切换',
+      type: 'checkbox',
+      checked: data.settings.autoSwitchEnabled,
+      click: () => {
+        const next = !store.getData().settings.autoSwitchEnabled;
+        store.updateSettings({ autoSwitchEnabled: next });
+        syncWatcherState();
+        rebuildTrayMenu();
+      },
+    },
+    { type: 'separator' },
+    {
+      label: '打开 MG65 Studio',
+      click: () => {
+        if (mainWindow) {
+          mainWindow.show();
+          mainWindow.focus();
+        }
+      },
+    },
+    {
+      label: '退出程序',
+      click: () => {
+        isQuitting = true;
+        app.quit();
+      },
+    },
+  ]);
+
+  tray.setContextMenu(menu);
+  tray.setToolTip(
+    status.connected ? 'IQUNIX MG65 Studio (已连接)' : 'IQUNIX MG65 Studio (等待连接)',
+  );
+}
+
+async function applyProfileInternal(
+  id: string,
+  opts?: { applyKeymap?: boolean; applyLighting?: boolean; applyMacros?: boolean },
+): Promise<KeyboardSnapshot> {
+  const profile = store.getProfile(id);
+  if (!profile) {
+    throw new Error('找不到目标配置方案');
+  }
+  const applyKeymap = opts?.applyKeymap ?? true;
+  const applyLighting = opts?.applyLighting ?? true;
+  const applyMacros = opts?.applyMacros ?? true;
+
+  await via.applyFullState({
+    keymaps: applyKeymap ? profile.keymaps : undefined,
+    encoders: applyKeymap ? profile.encoders : undefined,
+    lighting: applyLighting ? profile.lighting : undefined,
+    macros: applyMacros ? profile.macros : undefined,
+  });
+
+  store.updateSettings({ activeProfileId: profile.id });
+  rebuildTrayMenu();
+  return via.connectAndRead();
+}
+
+function syncWatcherState(): void {
+  const { autoSwitchEnabled } = store.getData().settings;
+  if (autoSwitchEnabled) {
+    watcher.start();
+  } else {
+    watcher.stop();
+    lastAutoAppliedProfileId = null;
+  }
+}
+
+async function handleForegroundProcessChange(processName: string): Promise<void> {
+  const data = store.getData();
+  if (!data.settings.autoSwitchEnabled || !via.isConnected()) return;
+
+  const lower = processName.toLowerCase();
+  const matchedRule = data.rules.find(
+    (r) => r.enabled && r.processName.toLowerCase() === lower,
+  );
+
+  let targetProfileId: string | null = null;
+  let applyKeymap = true;
+  let applyLighting = true;
+
+  if (matchedRule) {
+    targetProfileId = matchedRule.profileId;
+    applyKeymap = matchedRule.applyKeymap;
+    applyLighting = matchedRule.applyLighting;
+  } else if (data.settings.fallbackProfileId) {
+    targetProfileId = data.settings.fallbackProfileId;
+  }
+
+  if (!targetProfileId || targetProfileId === lastAutoAppliedProfileId) return;
+
+  const profile = store.getProfile(targetProfileId);
+  if (!profile) return;
+
+  try {
+    lastAutoAppliedProfileId = targetProfileId;
+    const snap = await applyProfileInternal(targetProfileId, {
+      applyKeymap,
+      applyLighting,
+      applyMacros: false,
+    });
+    sendToRenderer('mg65:snapshot-updated', snap);
+    sendToRenderer('mg65:auto-switched', {
+      processName,
+      profileName: profile.name,
+      profileId: profile.id,
+    });
+  } catch {
+    lastAutoAppliedProfileId = null;
+  }
+}
+
+function startHotplugPolling(): void {
+  if (hotplugTimer) return;
+  hotplugTimer = setInterval(async () => {
+    const present = via.checkPresence();
+    if (present && !via.isConnected()) {
+      try {
+        const snap = await via.connectAndRead();
+        store.ensureFactoryBackup(snap);
+        sendToRenderer('mg65:status-changed', via.getStatus());
+        sendToRenderer('mg65:snapshot-updated', snap);
+        rebuildTrayMenu();
+      } catch {
+        // retry on next tick
+      }
+    } else if (!present && via.isConnected()) {
+      via.disconnect();
+      sendToRenderer('mg65:status-changed', via.getStatus());
+      rebuildTrayMenu();
+    }
+  }, 2200);
+}
+
+function createWindow(): void {
+  mainWindow = new BrowserWindow({
+    width: 1280,
+    height: 820,
+    minWidth: 1080,
+    minHeight: 700,
+    backgroundColor: '#F8F5EF',
+    icon: loadAppIcon(),
+    title: 'IQUNIX MG65 Studio',
+    titleBarStyle: 'hidden',
+    titleBarOverlay: {
+      color: '#F8F5EF',
+      symbolColor: '#3D3933',
+      height: 52,
+    },
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  if (process.env.VITE_DEV_SERVER_URL) {
+    mainWindow.loadURL(process.env.VITE_DEV_SERVER_URL);
+  } else {
+    const devUrl = 'http://localhost:5173';
+    const prodHtml = path.join(__dirname, '..', 'dist', 'index.html');
+    if (!app.isPackaged && !fs.existsSync(prodHtml)) {
+      mainWindow.loadURL(devUrl);
+    } else {
+      mainWindow.loadFile(prodHtml);
+    }
+  }
+
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && store.getData().settings.minimizeToTray) {
+      event.preventDefault();
+      mainWindow?.hide();
+    }
+  });
+}
+
+function registerIpc(): void {
+  ipcMain.handle('mg65:get-status', () => via.getStatus());
+
+  ipcMain.handle('mg65:connect-and-read', async () => {
+    try {
+      const snapshot = await via.connectAndRead();
+      store.ensureFactoryBackup(snapshot);
+      rebuildTrayMenu();
+      return { status: via.getStatus(), snapshot };
+    } catch (err) {
+      const status = via.getStatus();
+      status.error = err instanceof Error ? err.message : String(err);
+      rebuildTrayMenu();
+      return { status, snapshot: null };
+    }
+  });
+
+  ipcMain.handle('mg65:set-keycode', async (_e, layer: number, row: number, col: number, kc: number) => {
+    await via.setKeycode(layer, row, col, kc);
+  });
+
+  ipcMain.handle(
+    'mg65:set-encoder',
+    async (_e, layer: number, encoderId: number, clockwise: boolean, kc: number) => {
+      await via.setEncoder(layer, encoderId, clockwise, kc);
+    },
+  );
+
+  ipcMain.handle('mg65:set-lighting', async (_e, lighting: LightingState, save = true) => {
+    await via.setLighting(lighting, save);
+  });
+
+  ipcMain.handle('mg65:set-macros', async (_e, macros: MacroSlot[]) => {
+    return via.setMacros(macros);
+  });
+
+  ipcMain.handle('mg65:read-matrix', async () => {
+    return via.readMatrixState();
+  });
+
+  ipcMain.handle('store:get', () => store.getData());
+
+  ipcMain.handle(
+    'store:save-profile',
+    (_e, profile: Omit<Profile, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }) => {
+      const updated = store.saveProfile(profile);
+      rebuildTrayMenu();
+      return updated;
+    },
+  );
+
+  ipcMain.handle('store:delete-profile', (_e, id: string) => {
+    const updated = store.deleteProfile(id);
+    rebuildTrayMenu();
+    return updated;
+  });
+
+  ipcMain.handle(
+    'store:apply-profile',
+    async (
+      _e,
+      id: string,
+      opts?: { applyKeymap?: boolean; applyLighting?: boolean; applyMacros?: boolean },
+    ) => {
+      return applyProfileInternal(id, opts);
+    },
+  );
+
+  ipcMain.handle('store:restore-factory', async () => {
+    const backup = store.getData().factoryBackup;
+    if (!backup) {
+      throw new Error('尚无出厂备份数据');
+    }
+    await via.applyFullState({
+      keymaps: backup.keymaps,
+      encoders: backup.encoders,
+      lighting: backup.lighting,
+      macros: backup.macros,
+    });
+    return via.connectAndRead();
+  });
+
+  ipcMain.handle('store:export-profile', async (_e, id: string) => {
+    const profile = store.getProfile(id);
+    if (!profile) return { canceled: true };
+    const res = await dialog.showSaveDialog({
+      title: '导出 MG65 配置方案',
+      defaultPath: `${profile.name}.mg65.json`,
+      filters: [{ name: 'MG65 Profile JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || !res.filePath) return { canceled: true };
+    fs.writeFileSync(res.filePath, JSON.stringify(profile, null, 2), 'utf-8');
+    return { canceled: false, filePath: res.filePath };
+  });
+
+  ipcMain.handle('store:import-profile', async () => {
+    const res = await dialog.showOpenDialog({
+      title: '导入 MG65 配置方案',
+      properties: ['openFile'],
+      filters: [{ name: 'MG65 Profile JSON', extensions: ['json'] }],
+    });
+    if (res.canceled || res.filePaths.length === 0) return { canceled: true };
+    try {
+      const raw = fs.readFileSync(res.filePaths[0], 'utf-8');
+      const parsed = JSON.parse(raw) as Partial<Profile>;
+      if (!Array.isArray(parsed.keymaps) || !parsed.lighting) {
+        return { canceled: false, error: '无效的 MG65 配置文件格式' };
+      }
+      const updated = store.saveProfile({
+        name: parsed.name || path.basename(res.filePaths[0], '.json'),
+        description: parsed.description || '从外部文件导入的配置方案',
+        color: parsed.color || '#38BDF8',
+        keymaps: parsed.keymaps,
+        encoders: Array.isArray(parsed.encoders) ? parsed.encoders : [],
+        lighting: parsed.lighting,
+        macros: Array.isArray(parsed.macros) ? parsed.macros : [],
+      });
+      rebuildTrayMenu();
+      return { canceled: false, store: updated };
+    } catch (err) {
+      return {
+        canceled: false,
+        error: err instanceof Error ? err.message : '读取配置失败',
+      };
+    }
+  });
+
+  ipcMain.handle('store:save-rules', (_e, rules: AutoSwitchRule[]) => {
+    const updated = store.saveRules(rules);
+    return updated;
+  });
+
+  ipcMain.handle('store:update-settings', (_e, patch: Partial<AppSettings>) => {
+    const updated = store.updateSettings(patch);
+    syncWatcherState();
+    rebuildTrayMenu();
+    return updated;
+  });
+
+  ipcMain.handle('system:list-windows', () => ForegroundWindowWatcher.listRunningWindows());
+
+  ipcMain.handle('window:minimize-to-tray', () => {
+    mainWindow?.hide();
+  });
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(() => {
+    store = new LocalStore(app.getPath('userData'));
+    watcher = new ForegroundWindowWatcher((procName) => {
+      void handleForegroundProcessChange(procName);
+    });
+
+    registerIpc();
+    createWindow();
+
+    const appIcon = loadAppIcon();
+    tray = new Tray(appIcon.isEmpty() ? appIcon : appIcon.resize({ width: 16, height: 16 }));
+    tray.on('double-click', () => {
+      mainWindow?.show();
+      mainWindow?.focus();
+    });
+    rebuildTrayMenu();
+
+    syncWatcherState();
+    startHotplugPolling();
+  });
+
+  app.on('before-quit', () => {
+    isQuitting = true;
+    if (hotplugTimer) clearInterval(hotplugTimer);
+    watcher?.stop();
+    via.disconnect();
+  });
+}

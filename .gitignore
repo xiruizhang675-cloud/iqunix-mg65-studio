@@ -1,0 +1,23 @@
+# Dependencies
+node_modules/
+
+# Build & Packaging Outputs
+dist/
+dist-electron/
+release/
+
+# Local machine overrides & logs
+.npmrc
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Personal raw reference photos & uncropped source artwork (processed assets live in build/ & src/assets/)
+实体键盘照片_*.jpg
+圆角矩形logo.PNG

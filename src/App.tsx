@@ -1,0 +1,393 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Activity,
+  FolderKanban,
+  Keyboard,
+  Minimize2,
+  Palette,
+  RefreshCw,
+  Terminal,
+  WifiOff,
+} from 'lucide-react';
+import type {
+  DeviceStatus,
+  KeyboardSnapshot,
+  LightingState,
+  MacroSlot,
+  StoreData,
+} from '../shared/types';
+import { KeymapView } from './components/KeymapView';
+import { LightingView } from './components/LightingView';
+import { MacroView } from './components/MacroView';
+import { ProfilesView } from './components/ProfilesView';
+import { TesterView } from './components/TesterView';
+import appIconUrl from './assets/app-icon.png';
+
+type TabId = 'keymap' | 'lighting' | 'macros' | 'profiles' | 'tester';
+
+interface ToastItem {
+  id: number;
+  message: string;
+  tone: 'info' | 'success' | 'error';
+}
+
+const DEFAULT_STORE: StoreData = {
+  settings: {
+    minimizeToTray: false,
+    autoSwitchEnabled: false,
+    activeProfileId: null,
+    fallbackProfileId: null,
+  },
+  profiles: [],
+  rules: [],
+  factoryBackup: null,
+};
+
+export default function App() {
+  const [tab, setTab] = useState<TabId>('keymap');
+  const [status, setStatus] = useState<DeviceStatus>({
+    connected: false,
+    productName: 'IQUNIX MG65',
+    manufacturer: 'IQUNIX',
+    vid: 0x320f,
+    pid: 0x5055,
+    protocolVersion: 0,
+  });
+  const [snapshot, setSnapshot] = useState<KeyboardSnapshot | null>(null);
+  const [store, setStore] = useState<StoreData>(DEFAULT_STORE);
+  const [connecting, setConnecting] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const notify = useCallback((message: string, tone: 'info' | 'success' | 'error' = 'info') => {
+    const id = Date.now() + Math.random();
+    setToasts((prev) => [...prev, { id, message, tone }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3200);
+  }, []);
+
+  const connectAndSync = useCallback(async () => {
+    setConnecting(true);
+    try {
+      const [res, storeData] = await Promise.all([
+        window.mg65.connectAndRead(),
+        window.mg65.getStore(),
+      ]);
+      setStatus(res.status);
+      if (res.snapshot) {
+        setSnapshot(res.snapshot);
+        setStore(await window.mg65.getStore());
+      } else {
+        setStore(storeData);
+      }
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '连接设备失败', 'error');
+    } finally {
+      setConnecting(false);
+    }
+  }, [notify]);
+
+  useEffect(() => {
+    void connectAndSync();
+
+    const offStatus = window.mg65.onDeviceStatusChange((nextStatus) => {
+      setStatus(nextStatus);
+      if (nextStatus.connected) {
+        notify('MG65 已自动连接', 'success');
+      } else {
+        notify('MG65 USB 连接已断开', 'info');
+      }
+    });
+
+    const offSnap = window.mg65.onSnapshotUpdated((nextSnap) => {
+      setSnapshot(nextSnap);
+      void window.mg65.getStore().then(setStore);
+    });
+
+    const offAuto = window.mg65.onAutoSwitchTriggered((info) => {
+      notify(`检测到 ${info.processName}，已自动切换为「${info.profileName}」`, 'success');
+      void window.mg65.getStore().then(setStore);
+    });
+
+    return () => {
+      offStatus();
+      offSnap();
+      offAuto();
+    };
+  }, [connectAndSync, notify]);
+
+  const handleAssignKey = async (layer: number, row: number, col: number, keycode: number) => {
+    try {
+      await window.mg65.setKeycode(layer, row, col, keycode);
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const nextMaps = structuredClone(prev.keymaps);
+        nextMaps[layer][row][col] = keycode;
+        return { ...prev, keymaps: nextMaps };
+      });
+      notify('按键映射已实时写入键盘', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '写入按键失败', 'error');
+    }
+  };
+
+  const handleAssignEncoder = async (layer: number, clockwise: boolean, keycode: number) => {
+    try {
+      await window.mg65.setEncoder(layer, 0, clockwise, keycode);
+      setSnapshot((prev) => {
+        if (!prev) return prev;
+        const nextEnc = structuredClone(prev.encoders);
+        if (clockwise) nextEnc[layer].cw = keycode;
+        else nextEnc[layer].ccw = keycode;
+        return { ...prev, encoders: nextEnc };
+      });
+      notify(`旋钮${clockwise ? '顺时针' : '逆时针'}功能已更新`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '写入旋钮失败', 'error');
+    }
+  };
+
+  const handleUpdateLighting = async (lighting: LightingState, save = true) => {
+    try {
+      await window.mg65.setLighting(lighting, save);
+      setSnapshot((prev) => (prev ? { ...prev, lighting } : prev));
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '更新灯效失败', 'error');
+    }
+  };
+
+  const handleSaveMacros = async (macros: MacroSlot[]) => {
+    try {
+      const res = await window.mg65.setMacros(macros);
+      setSnapshot((prev) => (prev ? { ...prev, macros: structuredClone(macros) } : prev));
+      notify(`全部宏已同步至键盘 (${res.bytesUsed}/${res.bufferSize} 字节)`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '写入宏失败', 'error');
+    }
+  };
+
+  const handleApplyProfile = async (id: string) => {
+    try {
+      const snap = await window.mg65.applyProfile(id, {
+        applyKeymap: true,
+        applyLighting: true,
+        applyMacros: true,
+      });
+      setSnapshot(snap);
+      const nextStore = await window.mg65.getStore();
+      setStore(nextStore);
+      const p = nextStore.profiles.find((item) => item.id === id);
+      notify(`已将方案「${p?.name ?? ''}」应用至 MG65`, 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '应用方案失败', 'error');
+    }
+  };
+
+  const handleRestoreFactory = async () => {
+    try {
+      const snap = await window.mg65.restoreFactoryBackup();
+      setSnapshot(snap);
+      notify('已恢复首次连接时备份的出厂配置', 'success');
+    } catch (err) {
+      notify(err instanceof Error ? err.message : '恢复出厂备份失败', 'error');
+    }
+  };
+
+  const activeProfile = store.profiles.find((p) => p.id === store.settings.activeProfileId);
+
+  const navItems: Array<{ id: TabId; label: string; icon: React.ReactNode }> = [
+    { id: 'keymap', label: '按键映射', icon: <Keyboard size={18} strokeWidth={1.8} /> },
+    { id: 'lighting', label: '键盘灯效', icon: <Palette size={18} strokeWidth={1.8} /> },
+    { id: 'macros', label: '宏录制', icon: <Terminal size={18} strokeWidth={1.8} /> },
+    { id: 'profiles', label: '配置方案', icon: <FolderKanban size={18} strokeWidth={1.8} /> },
+    { id: 'tester', label: '按键测试', icon: <Activity size={18} strokeWidth={1.8} /> },
+  ];
+
+  return (
+    <div className="app-shell">
+      {/* Top App Bar */}
+      <header className="titlebar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <img
+            src={appIconUrl}
+            alt="MG65 Studio"
+            style={{
+              width: 28,
+              height: 28,
+              objectFit: 'contain',
+              display: 'block',
+            }}
+          />
+          <span style={{ fontSize: 14.5, fontWeight: 600, letterSpacing: '-0.01em' }}>
+            IQUNIX MG65 Studio
+          </span>
+        </div>
+
+        <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {activeProfile && (
+            <span className="chip">
+              <span className="dot" style={{ background: activeProfile.color }} />
+              {activeProfile.name}
+            </span>
+          )}
+
+          <span className={`chip ${status.connected ? 'chip-online' : 'chip-offline'}`}>
+            <span className="dot" />
+            {status.connected
+              ? `USB 已连接 · VIA v${status.protocolVersion}`
+              : '未连接 USB'}
+          </span>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={connecting}
+            onClick={() => void connectAndSync()}
+          >
+            <RefreshCw size={13} className={connecting ? 'spin' : ''} />
+            {connecting ? '同步中' : '重新同步'}
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            title="收起到系统托盘"
+            onClick={() => void window.mg65.minimizeToTray()}
+          >
+            <Minimize2 size={14} />
+          </button>
+        </div>
+      </header>
+
+      <div className="app-body">
+        {/* Material 3 Navigation Rail */}
+        <aside className="nav-rail">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              className={`nav-item ${tab === item.id ? 'active' : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </button>
+          ))}
+
+          <div
+            style={{
+              marginTop: 'auto',
+              padding: '12px 14px',
+              borderRadius: 'var(--radius-md)',
+              background: 'var(--md-surface-container)',
+              fontSize: 11.5,
+              color: 'var(--md-on-surface-variant)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 4,
+            }}
+          >
+            <div style={{ fontWeight: 600, color: 'var(--md-on-surface)', marginBottom: 2 }}>
+              设备参数
+            </div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>VID 0x320F · PID 0x5055</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>矩阵 8 × 16 · 4 层</div>
+            <div style={{ fontSize: 11 }}>
+              应用联动：{store.settings.autoSwitchEnabled ? '已开启' : '未开启'}
+            </div>
+          </div>
+        </aside>
+
+        {/* Workspace */}
+        <main className="workspace">
+          {!status.connected && (
+            <div
+              style={{
+                padding: '10px 28px',
+                background: 'var(--md-tertiary-container)',
+                color: 'var(--md-on-tertiary-container)',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                fontSize: 12.5,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <WifiOff size={15} />
+                <span>
+                  未检测到 MG65 USB 连接（请通过数据线连接并按 Fn+T 切至有线模式）。后台会自动重试连接，您仍可离线编辑本地方案。
+                </span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => void connectAndSync()}
+              >
+                立即重试
+              </button>
+            </div>
+          )}
+
+          <div className="view-scroll">
+            {tab === 'keymap' && (
+              <KeymapView
+                snapshot={snapshot}
+                connected={status.connected}
+                onAssignKey={handleAssignKey}
+                onAssignEncoder={handleAssignEncoder}
+              />
+            )}
+            {tab === 'lighting' && (
+              <LightingView
+                snapshot={snapshot}
+                connected={status.connected}
+                onUpdateLighting={handleUpdateLighting}
+              />
+            )}
+            {tab === 'macros' && (
+              <MacroView
+                snapshot={snapshot}
+                connected={status.connected}
+                onSaveMacros={handleSaveMacros}
+              />
+            )}
+            {tab === 'profiles' && (
+              <ProfilesView
+                snapshot={snapshot}
+                store={store}
+                connected={status.connected}
+                onRefreshStore={setStore}
+                onApplyProfile={handleApplyProfile}
+                onRestoreFactory={handleRestoreFactory}
+                notify={notify}
+              />
+            )}
+            {tab === 'tester' && (
+              <TesterView snapshot={snapshot} connected={status.connected} />
+            )}
+          </div>
+        </main>
+      </div>
+
+      {/* Material 3 Snackbars */}
+      <div className="toast-stack">
+        {toasts.map((t) => (
+          <div key={t.id} className="toast">
+            <span
+              className="dot"
+              style={{
+                background:
+                  t.tone === 'error'
+                    ? '#e2948c'
+                    : t.tone === 'success'
+                      ? '#a9c7ad'
+                      : '#d6cfc2',
+              }}
+            />
+            <span>{t.message}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

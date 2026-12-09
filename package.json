@@ -1,0 +1,75 @@
+{
+  "name": "iqunix-mg65-studio",
+  "version": "1.0.0",
+  "description": "Local native desktop configurator for IQUNIX MG65 keyboards over VIA v11 Raw HID",
+  "license": "MIT",
+  "author": "zhangxirui",
+  "homepage": "https://github.com/xiruizhang675-cloud/iqunix-mg65-studio#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/xiruizhang675-cloud/iqunix-mg65-studio.git"
+  },
+  "keywords": [
+    "keyboard",
+    "via",
+    "qmk",
+    "hid",
+    "iqunix",
+    "mg65",
+    "electron",
+    "material-3"
+  ],
+  "private": true,
+  "main": "dist-electron/main.cjs",
+  "scripts": {
+    "dev:vite": "vite",
+    "build:electron": "esbuild electron/main.ts --bundle --platform=node --format=cjs --external:electron --external:node-hid --outfile=dist-electron/main.cjs && esbuild electron/preload.ts --bundle --platform=node --format=cjs --external:electron --outfile=dist-electron/preload.cjs",
+    "dev": "pnpm run build:electron && concurrently -k \"pnpm run dev:vite\" \"wait-on http://localhost:5173 && electron .\"",
+    "build": "pnpm run build:electron && vite build",
+    "start": "pnpm run build && electron .",
+    "package": "pnpm run build && electron-builder --win portable"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "node-hid": "^3.2.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "electron": "^35.2.1",
+    "electron-builder": "^26.0.12",
+    "esbuild": "^0.25.2",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.2",
+    "wait-on": "^8.0.3"
+  },
+  "build": {
+    "appId": "com.iqunix.mg65.studio",
+    "productName": "MG65 Studio",
+    "npmRebuild": false,
+    "asar": true,
+    "asarUnpack": [
+      "**/node-hid/**",
+      "**/*.node"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "build/icon.png",
+      "dist/**/*",
+      "dist-electron/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": "portable",
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    }
+  }
+}
