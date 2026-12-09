@@ -5,6 +5,7 @@ import type {
   LightingState,
   MgModelSpec,
   PhysicalKey,
+  ThemeMode,
 } from '../../shared/types';
 import {
   computePerKeyFrame,
@@ -20,6 +21,7 @@ export type SelectedTarget =
 
 interface KeyboardCanvasProps {
   model: MgModelSpec;
+  theme?: ThemeMode;
   layerKeymap: number[][] | null;
   encoderMapping: EncoderMapping | null;
   activeLayer?: number;
@@ -34,6 +36,7 @@ interface KeyboardCanvasProps {
 
 export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
   model,
+  theme = 'light',
   layerKeymap,
   encoderMapping,
   activeLayer = 0,
@@ -44,6 +47,9 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
   pressedKeys,
   testedKeys,
 }) => {
+  const isDark = theme === 'dark';
+  const isDarkRef = useRef<boolean>(isDark);
+  isDarkRef.current = isDark;
   const unitSize = model.unitSize;
   const plateW = model.mainCols * unitSize;
   const plateH = model.mainRows * unitSize;
@@ -206,11 +212,12 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
         if (c.intensity > 0.02) {
           const glowA = Math.min(0.85, 0.25 + c.intensity * 0.65).toFixed(2);
           const rimA = Math.min(0.9, 0.3 + c.intensity * 0.6).toFixed(2);
+          const darkMode = isDarkRef.current;
           cap.style.borderColor = isCopper
-            ? 'rgba(255, 224, 210, 0.78)'
+            ? 'rgba(255, 224, 210, 0.72)'
             : `rgba(${c.r}, ${c.g}, ${c.b}, ${rimA})`;
-          cap.style.boxShadow = `inset 0 1px 2px rgba(255,255,255,0.85), 0 2px 0 ${
-            isCopper ? '#8e5442' : '#9c9589'
+          cap.style.boxShadow = `inset 0 1px 1px rgba(255,255,255,${darkMode ? '0.16' : '0.85'}), 0 2px 0 ${
+            isCopper ? (darkMode ? '#6e4234' : '#8e5442') : (darkMode ? '#211f1c' : '#9c9589')
           }, 0 0 ${Math.round(7 + c.intensity * 11)}px rgba(${c.r}, ${c.g}, ${c.b}, ${glowA})`;
         } else {
           cap.style.borderColor = '';
@@ -297,7 +304,7 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
             <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 d="M5.5 5.5L18.5 18.5M18.5 5.5L5.5 18.5"
-                stroke="#292724"
+                stroke="var(--cap-ink)"
                 strokeWidth="3.2"
                 strokeLinecap="round"
               />
@@ -318,7 +325,7 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
             style={{
               fontSize: compact ? (isCompactBoard ? 8 : 9) : (isCompactBoard ? 9.5 : 11),
               fontWeight: 600,
-              color: code === 0x0001 || code === 0xffff ? '#a0988c' : '#292724',
+              color: code === 0x0001 || code === 0xffff ? 'var(--cap-muted)' : 'var(--cap-ink)',
               textAlign: 'center',
               maxWidth: '100%',
               overflow: 'hidden',
@@ -329,7 +336,7 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
             {info.label}
           </span>
           {(code === 0x0001 || code === 0xffff) && (
-            <span style={{ fontSize: 7, color: '#aba397' }}>继承</span>
+            <span style={{ fontSize: 7, color: 'var(--cap-muted)' }}>继承</span>
           )}
         </>
       );
@@ -475,11 +482,11 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
             <polygon
               points="8,3 13,11.5 3,11.5"
               fill="none"
-              stroke="#2b2825"
+              stroke="var(--cap-ink)"
               strokeWidth="1.5"
               strokeLinejoin="round"
             />
-            <line x1="6" y1="14" x2="10" y2="14" stroke="#df8368" strokeWidth="1.5" strokeLinecap="round" />
+            <line x1="6" y1="14" x2="10" y2="14" stroke="var(--cap-accent)" strokeWidth="1.5" strokeLinecap="round" />
           </svg>
         );
 
@@ -535,7 +542,7 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
                   bottom: 3,
                   fontSize: 7.5,
                   letterSpacing: 1,
-                  color: '#9e978c',
+                  color: 'var(--cap-homing)',
                   lineHeight: 1,
                 }}
               >
@@ -664,16 +671,22 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
                     aria-hidden="true"
                   >
                     <defs>
-                      <linearGradient id={`xArmGrad-${model.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#faf8f3" />
-                        <stop offset="100%" stopColor="#e6e1d7" />
+                      <linearGradient id={`xArmGrad-${model.id}-${theme}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor={isDark ? '#4a4640' : '#faf8f3'} />
+                        <stop offset="100%" stopColor={isDark ? '#383430' : '#e6e1d7'} />
                       </linearGradient>
-                      <linearGradient id={`xArmSel-${model.id}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                        <stop offset="0%" stopColor="#f3e6e0" />
-                        <stop offset="100%" stopColor="#e3cbc1" />
+                      <linearGradient id={`xArmSel-${model.id}-${theme}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                        <stop offset="0%" stopColor={isDark ? '#5a3f37' : '#f3e6e0'} />
+                        <stop offset="100%" stopColor={isDark ? '#46302a' : '#e3cbc1'} />
                       </linearGradient>
-                      <filter id={`xDrop-${model.id}`} x="-15%" y="-15%" width="130%" height="130%">
-                        <feDropShadow dx="0" dy="1.8" stdDeviation="1.4" floodColor="#50483c" floodOpacity="0.24" />
+                      <filter id={`xDrop-${model.id}-${theme}`} x="-15%" y="-15%" width="130%" height="130%">
+                        <feDropShadow
+                          dx="0"
+                          dy="1.8"
+                          stdDeviation="1.4"
+                          floodColor={isDark ? '#121110' : '#50483c'}
+                          floodOpacity={isDark ? '0.55' : '0.24'}
+                        />
                       </filter>
                     </defs>
 
@@ -692,18 +705,18 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
                       };
 
                       const fill = isPress
-                        ? '#996152'
+                        ? isDark ? '#d69887' : '#996152'
                         : isSel || isTest
-                          ? `url(#xArmSel-${model.id})`
+                          ? `url(#xArmSel-${model.id}-${theme})`
                           : isHov
-                            ? '#f5ede8'
-                            : `url(#xArmGrad-${model.id})`;
+                            ? isDark ? '#4e4842' : '#f5ede8'
+                            : `url(#xArmGrad-${model.id}-${theme})`;
 
                       const stroke = isSel
-                        ? '#996152'
+                        ? isDark ? '#d69887' : '#996152'
                         : isPress
-                          ? '#7a493c'
-                          : '#d1cabe';
+                          ? isDark ? '#b87d6d' : '#7a493c'
+                          : isDark ? '#5d5750' : '#d1cabe';
 
                       return (
                         <path
@@ -715,17 +728,17 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
                           fill={fill}
                           stroke={stroke}
                           strokeWidth={isSel ? '2.2' : '1.1'}
-                          filter={`url(#xDrop-${model.id})`}
+                          filter={`url(#xDrop-${model.id}-${theme})`}
                         />
                       );
                     })}
 
-                    <circle cx="50" cy="50" r="6" fill="#f3f0e8" />
+                    <circle cx="50" cy="50" r="6" fill={isDark ? '#433f3a' : '#f3f0e8'} />
 
-                    <text x="20" y="23" textAnchor="middle" fontSize="9" fill="#a29b90" fontWeight="700">‹</text>
-                    <text x="80" y="23" textAnchor="middle" fontSize="9" fill="#a29b90" fontWeight="700">›</text>
-                    <text x="20" y="83" textAnchor="middle" fontSize="9" fill="#a29b90" fontWeight="700">×</text>
-                    <text x="80" y="83" textAnchor="middle" fontSize="8" fill="#a29b90" fontWeight="700">○</text>
+                    <text x="20" y="23" textAnchor="middle" fontSize="9" fill={isDark ? '#a8a096' : '#a29b90'} fontWeight="700">‹</text>
+                    <text x="80" y="23" textAnchor="middle" fontSize="9" fill={isDark ? '#a8a096' : '#a29b90'} fontWeight="700">›</text>
+                    <text x="20" y="83" textAnchor="middle" fontSize="9" fill={isDark ? '#a8a096' : '#a29b90'} fontWeight="700">×</text>
+                    <text x="80" y="83" textAnchor="middle" fontSize="8" fill={isDark ? '#a8a096' : '#a29b90'} fontWeight="700">○</text>
                   </svg>
 
                   {xClusterEntries.map(({ arm, key, globalIdx }) => {

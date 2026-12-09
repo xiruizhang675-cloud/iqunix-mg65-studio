@@ -20,6 +20,7 @@ import type {
   LightingState,
   MacroSlot,
   Profile,
+  ThemeMode,
 } from '../shared/types';
 
 let mainWindow: BrowserWindow | null = null;
@@ -82,8 +83,8 @@ function rebuildTrayMenu(): void {
   const menu = Menu.buildFromTemplate([
     {
       label: status.connected
-        ? `● MG65 已连接 (VIA v${status.protocolVersion})`
-        : '○ MG65 未连接 (请使用 USB 有线)',
+        ? `● ${status.detectedSeries ?? 'MG'} 已连接 (VIA v${status.protocolVersion})`
+        : '○ 键盘未连接 (请使用 USB 有线)',
       enabled: false,
     },
     { type: 'separator' },
@@ -101,7 +102,7 @@ function rebuildTrayMenu(): void {
     },
     { type: 'separator' },
     {
-      label: '打开 MG65 Studio',
+      label: '打开 Magi Studio',
       click: () => {
         if (mainWindow) {
           mainWindow.show();
@@ -120,7 +121,7 @@ function rebuildTrayMenu(): void {
 
   tray.setContextMenu(menu);
   tray.setToolTip(
-    status.connected ? 'IQUNIX MG65 Studio (已连接)' : 'IQUNIX MG65 Studio (等待连接)',
+    status.connected ? 'Magi Studio (已连接)' : 'Magi Studio (等待连接)',
   );
 }
 
@@ -228,16 +229,36 @@ function startHotplugPolling(): void {
   }, 2200);
 }
 
+function applyWindowTheme(theme: ThemeMode): void {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const isDark = theme === 'dark';
+  const bg = isDark ? '#1E1D1B' : '#F8F5F0';
+  const sym = isDark ? '#E6E0D7' : '#3D3933';
+  mainWindow.setBackgroundColor(bg);
+  if (process.platform !== 'darwin' && typeof mainWindow.setTitleBarOverlay === 'function') {
+    mainWindow.setTitleBarOverlay({
+      color: bg,
+      symbolColor: sym,
+      height: 52,
+    });
+  }
+}
+
 function createWindow(): void {
   const isMac = process.platform === 'darwin';
+  const initialTheme = store.getData().settings.theme ?? 'light';
+  const isDark = initialTheme === 'dark';
+  const bg = isDark ? '#1E1D1B' : '#F8F5F0';
+  const sym = isDark ? '#E6E0D7' : '#3D3933';
+
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 820,
     minWidth: 1080,
     minHeight: 700,
-    backgroundColor: '#F8F5EF',
+    backgroundColor: bg,
     icon: loadAppIcon(),
-    title: 'IQUNIX MG Studio',
+    title: 'Magi Studio',
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset' as const,
@@ -246,8 +267,8 @@ function createWindow(): void {
       : {
           titleBarStyle: 'hidden' as const,
           titleBarOverlay: {
-            color: '#F8F5EF',
-            symbolColor: '#3D3933',
+            color: bg,
+            symbolColor: sym,
             height: 52,
           },
         }),
@@ -288,14 +309,14 @@ function setupMacAppMenu(): void {
     {
       label: app.name,
       submenu: [
-        { role: 'about', label: '关于 IQUNIX MG65 Studio' },
+        { role: 'about', label: '关于 Magi Studio' },
         { type: 'separator' },
         { role: 'hide', label: '隐藏窗口' },
         { role: 'hideOthers', label: '隐藏其他' },
         { role: 'unhide', label: '全部显示' },
         { type: 'separator' },
         {
-          label: '退出 IQUNIX MG65 Studio',
+          label: '退出 Magi Studio',
           accelerator: 'Command+Q',
           click: () => {
             isQuitting = true;
@@ -464,12 +485,19 @@ function registerIpc(): void {
 
   ipcMain.handle('store:update-settings', (_e, patch: Partial<AppSettings>) => {
     const updated = store.updateSettings(patch);
+    if (patch.theme) {
+      applyWindowTheme(patch.theme);
+    }
     syncWatcherState();
     rebuildTrayMenu();
     return updated;
   });
 
   ipcMain.handle('system:list-windows', () => ForegroundWindowWatcher.listRunningWindows());
+
+  ipcMain.handle('window:set-theme', (_e, theme: ThemeMode) => {
+    applyWindowTheme(theme);
+  });
 
   ipcMain.handle('window:minimize-to-tray', () => {
     mainWindow?.hide();

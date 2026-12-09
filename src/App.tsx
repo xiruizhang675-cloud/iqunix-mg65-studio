@@ -4,8 +4,10 @@ import {
   FolderKanban,
   Keyboard,
   Minimize2,
+  Moon,
   Palette,
   RefreshCw,
+  Sun,
   Terminal,
   WifiOff,
 } from 'lucide-react';
@@ -16,6 +18,7 @@ import type {
   MacroSlot,
   MgModelId,
   StoreData,
+  ThemeMode,
 } from '../shared/types';
 import { getModelSpec, MG_MODEL_LIST } from '../shared/models';
 import { KeymapView } from './components/KeymapView';
@@ -36,6 +39,7 @@ interface ToastItem {
 const DEFAULT_STORE: StoreData = {
   settings: {
     selectedModelId: 'mg65-pro',
+    theme: 'light',
     minimizeToTray: false,
     autoSwitchEnabled: false,
     activeProfileId: null,
@@ -135,6 +139,19 @@ export default function App() {
   };
 
   const activeModel = getModelSpec(store.settings.selectedModelId);
+  const theme: ThemeMode = store.settings.theme ?? 'light';
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
+
+  const handleToggleTheme = async () => {
+    const next: ThemeMode = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = next;
+    await window.mg65.setWindowTheme(next);
+    const updated = await window.mg65.updateSettings({ theme: next });
+    setStore(updated);
+  };
 
   const handleModelChange = async (modelId: MgModelId) => {
     const updated = await window.mg65.updateSettings({ selectedModelId: modelId });
@@ -232,7 +249,7 @@ export default function App() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <img
             src={appIconUrl}
-            alt="MG Studio"
+            alt="Magi Studio"
             style={{
               width: 28,
               height: 28,
@@ -241,7 +258,7 @@ export default function App() {
             }}
           />
           <span style={{ fontSize: 14.5, fontWeight: 600, letterSpacing: '-0.01em' }}>
-            IQUNIX MG Studio
+            Magi Studio
           </span>
           <select
             className="input-field no-drag"
@@ -282,6 +299,16 @@ export default function App() {
               ? `USB 已连接 · VIA v${status.protocolVersion}`
               : '未连接 USB'}
           </span>
+
+          <button
+            type="button"
+            className="btn btn-sm"
+            title={theme === 'dark' ? '切换至白天模式' : '切换至深夜模式'}
+            onClick={() => void handleToggleTheme()}
+          >
+            {theme === 'dark' ? <Sun size={13} /> : <Moon size={13} />}
+            {theme === 'dark' ? '白天' : '深夜'}
+          </button>
 
           <button
             type="button"
@@ -377,6 +404,7 @@ export default function App() {
             {tab === 'keymap' && (
               <KeymapView
                 model={activeModel}
+                theme={theme}
                 snapshot={snapshot}
                 connected={status.connected}
                 onAssignKey={handleAssignKey}
@@ -386,6 +414,7 @@ export default function App() {
             {tab === 'lighting' && (
               <LightingView
                 model={activeModel}
+                theme={theme}
                 snapshot={snapshot}
                 connected={status.connected}
                 onUpdateLighting={handleUpdateLighting}
@@ -411,7 +440,12 @@ export default function App() {
               />
             )}
             {tab === 'tester' && (
-              <TesterView model={activeModel} snapshot={snapshot} connected={status.connected} />
+              <TesterView
+                model={activeModel}
+                theme={theme}
+                snapshot={snapshot}
+                connected={status.connected}
+              />
             )}
           </div>
         </main>

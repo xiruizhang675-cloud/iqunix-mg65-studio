@@ -1,8 +1,8 @@
-# IQUNIX MG Studio (MG65 / MG75 / MG96 & Pro)
+# Magi Studio
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-996152.svg)](./LICENSE)
 
-一款专为 **IQUNIX MG 全系列（MG65 / MG65 Pro / MG75 / MG75 Pro / MG96 / MG96 Pro）** 打造的开源本地原生桌面驱动与配置工具，支持 **macOS (Apple Silicon & Intel)** 与 **Windows** 双平台，基于 **Electron + React + TypeScript + `node-hid`** 构建，采用温润米白 **Material 3** 与莫兰迪同色系克制视觉设计。
+**Magi Studio** 是一款专为 **IQUNIX Magi / MG 全系列（MG65 / MG65 Pro / MG75 / MG75 Pro / MG96 / MG96 Pro）** 打造的开源本地原生桌面驱动与配置工具，原生支持 **macOS (Apple Silicon & Intel)** 与 **Windows** 双平台，采用 **Material 3** 设计语言，支持**白天（温润米白）与深夜（无纯黑深暖炭灰）双主题**一键切换，键帽与机身随主题同步切换材质与清晰色差。
 
 无需打开浏览器、无需每次手动加载厂家 JSON 定义文件，通过 USB Raw HID 直连键盘即可完成改键、滚轮自定义、实时灯效预览与调节、宏录制、本地多套方案管理以及按前台应用自动切换配置。
 
@@ -83,7 +83,7 @@ pnpm package:mac
 - 直接从 [GitHub Releases](https://github.com/xiruizhang675-cloud/iqunix-mg65-studio/releases) 下载对应芯片架构的 `.dmg`（Apple Silicon 选 `arm64`，Intel 选 `x64`），拖入「应用程序」即可。
 - 因开源社区版未进行 Apple 付费公证签名，如首次打开提示「无法验证开发者」或「已损坏」，在终端运行一次即可解除隔离属性：
   ```bash
-  xattr -cr "/Applications/MG65 Studio.app"
+  xattr -cr "/Applications/Magi Studio.app"
   ```
 - 本地配置与出厂备份保存在 `~/Library/Application Support/iqunix-mg65-studio/mg65-studio-store.json`（Windows 为 `%APPDATA%\iqunix-mg65-studio\mg65-studio-store.json`）。
 

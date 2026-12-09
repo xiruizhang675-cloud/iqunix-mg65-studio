@@ -1,16 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, RotateCcw } from 'lucide-react';
 import { describeKeycode, DOM_CODE_TO_QMK } from '../../shared/keycodes';
-import type { KeyboardSnapshot, MgModelSpec } from '../../shared/types';
+import type { KeyboardSnapshot, MgModelSpec, ThemeMode } from '../../shared/types';
 import { KeyboardCanvas } from './KeyboardCanvas';
 
 interface TesterViewProps {
   model: MgModelSpec;
+  theme: ThemeMode;
   snapshot: KeyboardSnapshot | null;
   connected: boolean;
 }
 
-export const TesterView: React.FC<TesterViewProps> = ({ model, snapshot, connected }) => {
+export const TesterView: React.FC<TesterViewProps> = ({ model, theme, snapshot, connected }) => {
   const [pressedIds, setPressedIds] = useState<Set<string>>(new Set());
   const [testedIds, setTestedIds] = useState<Set<string>>(new Set());
   const [recentEvents, setRecentEvents] = useState<Array<{ id: number; label: string; code: string }>>([]);
@@ -174,6 +175,7 @@ export const TesterView: React.FC<TesterViewProps> = ({ model, snapshot, connect
 
       <KeyboardCanvas
         model={model}
+        theme={theme}
         layerKeymap={snapshot?.keymaps[0] ?? null}
         encoderMapping={
           snapshot?.encodersById?.[model.encoderId]?.[0] ?? snapshot?.encoders[0] ?? null

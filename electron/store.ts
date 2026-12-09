@@ -14,6 +14,7 @@ import { pickModelForDetectedSeries } from '../shared/models';
 const DEFAULT_STORE: StoreData = {
   settings: {
     selectedModelId: 'mg65-pro',
+    theme: 'light',
     minimizeToTray: false,
     autoSwitchEnabled: false,
     activeProfileId: null,

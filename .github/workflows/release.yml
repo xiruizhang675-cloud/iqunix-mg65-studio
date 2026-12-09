@@ -105,25 +105,25 @@ jobs:
         run: |
           ls -lh artifacts/
           cat << 'EOF' > release-notes.md
-          ## IQUNIX MG Studio
+          ## Magi Studio
 
-          原生支持 **IQUNIX MG 全系列（MG65 / MG65 Pro / MG75 / MG75 Pro / MG96 / MG96 Pro）**，覆盖 **macOS (Apple Silicon arm64 & Intel x64)** 与 **Windows (x64)** 双平台的本地原生桌面驱动。
+          正式更名为 **Magi Studio**，原生支持 **IQUNIX MG 全系列（MG65 / MG65 Pro / MG75 / MG75 Pro / MG96 / MG96 Pro）**，覆盖 **macOS (Apple Silicon arm64 & Intel x64)** 与 **Windows (x64)** 双平台，并新增**白天 / 深夜双主题切换**（无纯黑层次化深暖炭灰体系 + 深色磨砂键盘材质同步切换）。
 
           ### 下载说明
-          - **macOS (M1 / M2 / M3 / M4)**：下载 `*-mac-arm64.dmg`
-          - **macOS (Intel)**：下载 `*-mac-x64.dmg`
-          - **Windows (64位 绿色免安装)**：下载 `*-win-x64-portable.exe`
+          - **macOS (M1 / M2 / M3 / M4)**：下载 `Magi-Studio-*-mac-arm64.dmg`
+          - **macOS (Intel)**：下载 `Magi-Studio-*-mac-x64.dmg`
+          - **Windows (64位 绿色免安装)**：下载 `Magi-Studio-*-win-x64-portable.exe`
 
           > **macOS 首次打开提示**：由于开源社区版本未购买 Apple 付费开发者证书签名，若 macOS 提示「已损坏」或「无法验证开发者」，请将应用拖入 `Applications` 后在终端执行一次：
           > ```bash
-          > xattr -cr "/Applications/MG65 Studio.app"
+          > xattr -cr "/Applications/Magi Studio.app"
           > ```
-          > 如开启前台应用自动切换功能，请在「系统设置 → 隐私与安全性 → 自动化 / 辅助功能」中允许 MG65 Studio。
+          > 如开启前台应用自动切换功能，请在「系统设置 → 隐私与安全性 → 自动化 / 辅助功能」中允许 Magi Studio。
           EOF
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" artifacts/* --clobber
           else
             gh release create "$TAG_NAME" artifacts/* \
-              --title "IQUNIX MG65 Studio $TAG_NAME" \
+              --title "Magi Studio $TAG_NAME" \
               --notes-file release-notes.md
           fi

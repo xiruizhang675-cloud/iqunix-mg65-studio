@@ -38,6 +38,16 @@
   --md-error-container: #f4dfdd;
   --md-on-error-container: #4c1d1a;
 
+  /* Inverse Surface (Snackbar) */
+  --md-inverse-surface: #2f2c28;
+  --md-inverse-on-surface: #f6f3ed;
+
+  /* Keycap Legend Tokens (Daylight) */
+  --cap-ink: #292724;
+  --cap-muted: #9e978c;
+  --cap-accent: #df8368;
+  --cap-homing: #9e978c;
+
   /* Typography */
   --font-sans: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif;
   --font-mono: 'SF Mono', 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace;
@@ -48,6 +58,60 @@
   --radius-lg: 16px;
   --radius-xl: 24px;
   --radius-pill: 9999px;
+}
+
+/* =========================================================
+   Material 3 Late-Night Theme (深夜模式)
+   Zero pure black (#000): warm charcoal-espresso tonal ladder
+   with clear luminance separation between canvas & keyboard
+   ========================================================= */
+[data-theme='dark'] {
+  --md-surface: #1e1d1b;
+  --md-surface-dim: #191816;
+  --md-surface-container-lowest: #312e2a;
+  --md-surface-container-low: #252320;
+  --md-surface-container: #2c2926;
+  --md-surface-container-high: #36322e;
+  --md-surface-container-highest: #413c37;
+
+  --md-on-surface: #ece6dd;
+  --md-on-surface-variant: #b5ada2;
+  --md-on-surface-muted: #867e74;
+
+  --md-outline: #5a534b;
+  --md-outline-variant: #3f3a35;
+
+  /* Primary: Luminous Morandi Dusty Terracotta */
+  --md-primary: #d69887;
+  --md-primary-hover: #e1a898;
+  --md-on-primary: #2d1813;
+  --md-primary-container: #4c342d;
+  --md-on-primary-container: #f5dfd8;
+
+  /* Secondary: Warm Taupe */
+  --md-secondary: #a89f93;
+  --md-secondary-container: #3a3631;
+  --md-on-secondary-container: #e6dfd5;
+
+  /* Tertiary: Muted Warm Sandstone */
+  --md-tertiary: #c9ae92;
+  --md-tertiary-container: #42362a;
+  --md-on-tertiary-container: #eedcc8;
+
+  /* Error: Soft Warm Coral-Red */
+  --md-error: #dc9289;
+  --md-error-container: #512e2a;
+  --md-on-error-container: #f7ddd9;
+
+  /* Inverse Surface (Snackbar) */
+  --md-inverse-surface: #eae4db;
+  --md-inverse-on-surface: #23201d;
+
+  /* Keycap Legend Tokens (Late-Night) */
+  --cap-ink: #ebe5dc;
+  --cap-muted: #938b81;
+  --cap-accent: #e0967e;
+  --cap-homing: #8b8379;
 }
 
 * {
@@ -240,6 +304,27 @@ select {
 
 .btn-tonal:hover:not(:disabled) {
   background: #e5d2ca;
+}
+
+[data-theme='dark'] .btn-tonal:hover:not(:disabled) {
+  background: #5b3f36;
+}
+
+[data-theme='dark'] .btn-danger:hover:not(:disabled) {
+  background: #633833;
+}
+
+[data-theme='dark'] .segmented-btn.active {
+  background: #3d3934;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb {
+  background: rgba(215, 206, 194, 0.2);
+}
+
+[data-theme='dark'] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(215, 206, 194, 0.34);
 }
 
 .btn-danger {
@@ -778,6 +863,178 @@ input[type='range']::-webkit-slider-thumb:hover {
   background: var(--md-primary);
 }
 
+/* =========================================================
+   Late-Night Keyboard Hardware Materials (Dark Anodized Titanium)
+   Chassis (#35322E) sits cleanly lifted above App Surface (#1E1D1B)
+   ========================================================= */
+[data-theme='dark'] .mg65-real-wrapper {
+  filter: drop-shadow(0 16px 34px rgba(10, 9, 8, 0.42));
+}
+
+[data-theme='dark'] .mg65-main-shell {
+  background: linear-gradient(180deg, #373430 0%, #2f2c28 100%);
+  border: 1px solid #4e4942;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 238, 0.13),
+    inset 0 -2px 4px rgba(14, 13, 12, 0.36);
+}
+
+[data-theme='dark'] .mg65-plate {
+  background: #23211e;
+  box-shadow: inset 0 1px 5px rgba(12, 11, 10, 0.55);
+}
+
+[data-theme='dark'] .mg65-real-wrapper.lighting-stage .mg65-plate {
+  background: #1c1a18;
+}
+
+[data-theme='dark'] .mg65-side-bridge {
+  background: linear-gradient(90deg, #2d2a27 0%, #37332f 50%, #2c2926 100%);
+  border-top-color: #49443e;
+  border-bottom-color: #49443e;
+}
+
+[data-theme='dark'] .mg65-side-upper,
+[data-theme='dark'] .mg65-storage-box {
+  background: linear-gradient(180deg, #373430 0%, #2e2b28 100%);
+  border: 1px solid #4d4841;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 238, 0.12),
+    inset 0 -1px 3px rgba(14, 13, 12, 0.35);
+}
+
+[data-theme='dark'] .mg65-drum-frame {
+  background: #2c2926;
+  border: 1px solid #45403a;
+  box-shadow: inset 0 1px 1px rgba(255, 248, 238, 0.06);
+}
+
+[data-theme='dark'] .mg65-drum-well {
+  background: #1b1917;
+  box-shadow: inset 0 3px 6px rgba(8, 7, 7, 0.65);
+}
+
+[data-theme='dark'] .mg65-drum-cylinder {
+  background:
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 248, 238, 0.14) 0px,
+      rgba(255, 248, 238, 0.14) 1.5px,
+      rgba(22, 20, 18, 0.45) 1.5px,
+      rgba(22, 20, 18, 0.45) 3px
+    ),
+    linear-gradient(180deg, #36332f 0%, #524d47 28%, #4d4842 55%, #37332f 88%, #292623 100%);
+}
+
+[data-theme='dark'] .mg65-drum-half:hover {
+  background: rgba(214, 152, 135, 0.2);
+  color: #f4ece4;
+}
+
+[data-theme='dark'] .mg65-drum-half.selected {
+  background: rgba(214, 152, 135, 0.32);
+  color: #faf3ec;
+}
+
+[data-theme='dark'] .mg65-engraving {
+  color: #837c73;
+  text-shadow: 0 1px 0 rgba(18, 17, 15, 0.85);
+}
+
+[data-theme='dark'] .mg65-status-bar {
+  background: linear-gradient(180deg, #47433d 0%, #56514a 100%);
+  border-color: #3a3631;
+}
+
+[data-theme='dark'] .mg65-x-box {
+  background: linear-gradient(180deg, #252320 0%, #2c2926 100%);
+  border: 1px solid #45403a;
+  box-shadow: inset 0 2px 5px rgba(12, 11, 10, 0.45);
+}
+
+[data-theme='dark'] .mg65-real-wrapper.lighting-stage .mg65-x-box {
+  background: #1d1b19;
+  border-color: #46413b;
+}
+
+[data-theme='dark'] .mg65-x-hit:hover {
+  background: rgba(214, 152, 135, 0.12);
+}
+
+[data-theme='dark'] .mg65-storage-lid {
+  border-color: #48433d;
+  background: repeating-linear-gradient(
+    -45deg,
+    #3d3935 0px,
+    #3d3935 2.5px,
+    #302d29 2.5px,
+    #302d29 4.5px
+  );
+  box-shadow: inset 0 1px 1px rgba(255, 248, 238, 0.08);
+}
+
+[data-theme='dark'] .mg65-storage-logo {
+  background: #37332f;
+  color: #8a8379;
+  text-shadow: 0 1px 0 rgba(20, 18, 16, 0.9);
+}
+
+[data-theme='dark'] .mg65-keycap.cap-cream {
+  background: radial-gradient(ellipse at 50% 42%, #47433e 0%, #3b3733 72%, #332f2c 100%);
+  border: 1px solid rgba(255, 248, 238, 0.11);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 248, 238, 0.12),
+    inset 0 -2px 4px rgba(16, 15, 13, 0.35),
+    0 2px 0 #23211e,
+    0 3px 5px rgba(12, 11, 10, 0.38);
+  color: var(--cap-ink);
+}
+
+[data-theme='dark'] .mg65-real-wrapper.lighting-stage .mg65-keycap.cap-cream {
+  background: radial-gradient(ellipse at 50% 42%, rgba(69, 65, 60, 0.92) 0%, rgba(52, 48, 44, 0.9) 80%);
+  border-color: rgba(255, 248, 238, 0.14);
+}
+
+[data-theme='dark'] .mg65-keycap.cap-copper-x {
+  background: linear-gradient(145deg, #d49782 0%, #ba7c67 48%, #9d624f 100%);
+  border: 1px solid rgba(255, 224, 210, 0.35);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 236, 226, 0.4),
+    inset 0 -2px 4px rgba(68, 32, 22, 0.4),
+    0 2px 0 #6e4234,
+    0 3px 5px rgba(14, 12, 10, 0.42);
+  color: #1f1b19;
+}
+
+[data-theme='dark'] .mg65-key:hover .mg65-keycap {
+  filter: brightness(1.07);
+}
+
+[data-theme='dark'] .mg65-key.selected .mg65-keycap {
+  border-color: var(--md-primary) !important;
+  box-shadow:
+    0 0 0 2px var(--md-primary),
+    0 2px 0 #23211e !important;
+}
+
+[data-theme='dark'] .mg65-key.pressed .mg65-keycap {
+  box-shadow: 0 1px 0 #8a5b4e !important;
+}
+
+[data-theme='dark'] .cap-hatch {
+  background: repeating-linear-gradient(
+    -55deg,
+    var(--cap-accent) 0px,
+    var(--cap-accent) 1.6px,
+    transparent 1.6px,
+    transparent 3.4px
+  );
+}
+
+[data-theme='dark'] .cap-underline {
+  background: var(--cap-accent);
+}
+
 /* Key Picker Grid */
 .picker-key {
   min-width: 56px;
@@ -818,10 +1075,10 @@ input[type='range']::-webkit-slider-thumb:hover {
   pointer-events: auto;
   padding: 11px 16px;
   border-radius: var(--radius-md);
-  background: #2f2c28;
-  color: #f6f3ed;
+  background: var(--md-inverse-surface);
+  color: var(--md-inverse-on-surface);
   font-size: 13px;
-  box-shadow: 0 6px 20px rgba(37, 35, 31, 0.18);
+  box-shadow: 0 6px 20px rgba(20, 18, 16, 0.24);
   display: flex;
   align-items: center;
   gap: 9px;

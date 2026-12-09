@@ -180,8 +180,11 @@ export interface AutoSwitchRule {
   applyLighting: boolean;
 }
 
+export type ThemeMode = 'light' | 'dark';
+
 export interface AppSettings {
   selectedModelId: MgModelId;
+  theme: ThemeMode;
   minimizeToTray: boolean;
   autoSwitchEnabled: boolean;
   activeProfileId: string | null;
@@ -228,6 +231,7 @@ export interface Mg65Api {
   saveRules: (rules: AutoSwitchRule[]) => Promise<StoreData>;
   updateSettings: (patch: Partial<AppSettings>) => Promise<StoreData>;
   listRunningWindows: () => Promise<RunningWindowInfo[]>;
+  setWindowTheme: (theme: ThemeMode) => Promise<void>;
   minimizeToTray: () => Promise<void>;
   onDeviceStatusChange: (cb: (status: DeviceStatus) => void) => () => void;
   onSnapshotUpdated: (cb: (snapshot: KeyboardSnapshot) => void) => () => void;

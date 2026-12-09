@@ -8,11 +8,12 @@ import {
   DOM_CODE_TO_QMK,
   type KeyCategory,
 } from '../../shared/keycodes';
-import type { KeyboardSnapshot, MgModelSpec } from '../../shared/types';
+import type { KeyboardSnapshot, MgModelSpec, ThemeMode } from '../../shared/types';
 import { KeyboardCanvas, type SelectedTarget } from './KeyboardCanvas';
 
 interface KeymapViewProps {
   model: MgModelSpec;
+  theme: ThemeMode;
   snapshot: KeyboardSnapshot | null;
   connected: boolean;
   onAssignKey: (layer: number, row: number, col: number, keycode: number) => Promise<void>;
@@ -31,6 +32,7 @@ const CATEGORY_TABS: Array<{ id: KeyCategory | 'combo'; label: string }> = [
 
 export const KeymapView: React.FC<KeymapViewProps> = ({
   model,
+  theme,
   snapshot,
   connected,
   onAssignKey,
@@ -176,6 +178,7 @@ export const KeymapView: React.FC<KeymapViewProps> = ({
       {/* Calm Tactile MG Series Canvas (no rainbow glow here) */}
       <KeyboardCanvas
         model={model}
+        theme={theme}
         layerKeymap={layerKeymap}
         encoderMapping={encoderMapping}
         activeLayer={activeLayer}

@@ -1,7 +1,7 @@
 {
   "name": "iqunix-mg65-studio",
-  "version": "1.2.0",
-  "description": "Local native desktop configurator for IQUNIX MG Series (MG65 / MG75 / MG96 & Pro) keyboards over VIA v11 Raw HID",
+  "version": "1.3.0",
+  "description": "Magi Studio — Local native desktop configurator for IQUNIX Magi / MG Series (MG65 / MG75 / MG96 & Pro) keyboards over VIA v11 Raw HID",
   "license": "MIT",
   "author": "zhangxirui",
   "homepage": "https://github.com/xiruizhang675-cloud/iqunix-mg65-studio#readme",
@@ -52,8 +52,8 @@
     "wait-on": "^8.0.3"
   },
   "build": {
-    "appId": "com.iqunix.mg65.studio",
-    "productName": "MG65 Studio",
+    "appId": "com.magi.studio",
+    "productName": "Magi Studio",
     "npmRebuild": false,
     "asar": true,
     "asarUnpack": [
@@ -72,14 +72,14 @@
     "win": {
       "target": "portable",
       "icon": "build/icon.ico",
-      "artifactName": "MG65-Studio-${version}-win-${arch}-portable.${ext}",
+      "artifactName": "Magi-Studio-${version}-win-${arch}-portable.${ext}",
       "signExecutable": false
     },
     "mac": {
       "category": "public.app-category.utilities",
       "icon": "build/icon.png",
       "identity": null,
-      "artifactName": "MG65-Studio-${version}-mac-${arch}.${ext}",
+      "artifactName": "Magi-Studio-${version}-mac-${arch}.${ext}",
       "target": [
         {
           "target": "dmg",

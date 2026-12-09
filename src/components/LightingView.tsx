@@ -1,13 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Palette, Save, Sparkles, Sun, Zap } from 'lucide-react';
 import { MG65_LIGHTING_EFFECTS } from '../../shared/mg65-layout';
-import type { KeyboardSnapshot, LightingState, MgModelSpec } from '../../shared/types';
+import type { KeyboardSnapshot, LightingState, MgModelSpec, ThemeMode } from '../../shared/types';
 import { hexToQmkHsv, LIGHTING_SWATCHES, qmkHsvToHex } from '../utils/color';
 import { REACTIVE_EFFECTS } from '../utils/lighting-engine';
 import { KeyboardCanvas } from './KeyboardCanvas';
 
 interface LightingViewProps {
   model: MgModelSpec;
+  theme: ThemeMode;
   snapshot: KeyboardSnapshot | null;
   connected: boolean;
   onUpdateLighting: (lighting: LightingState, save?: boolean) => Promise<void>;
@@ -15,6 +16,7 @@ interface LightingViewProps {
 
 export const LightingView: React.FC<LightingViewProps> = ({
   model,
+  theme,
   snapshot,
   connected,
   onUpdateLighting,
@@ -61,6 +63,7 @@ export const LightingView: React.FC<LightingViewProps> = ({
       {/* Real-Time 60fps Per-Key Rendered Keyboard Preview */}
       <KeyboardCanvas
         model={model}
+        theme={theme}
         layerKeymap={snapshot?.keymaps[0] ?? null}
         encoderMapping={
           snapshot?.encodersById?.[model.encoderId]?.[0] ?? snapshot?.encoders[0] ?? null
