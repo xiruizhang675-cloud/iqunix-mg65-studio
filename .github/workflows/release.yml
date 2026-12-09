@@ -105,9 +105,9 @@ jobs:
         run: |
           ls -lh artifacts/
           cat << 'EOF' > release-notes.md
-          ## IQUNIX MG65 Studio
+          ## IQUNIX MG Studio
 
-          原生支持 **macOS (Apple Silicon arm64 & Intel x64)** 与 **Windows (x64)** 双平台的 IQUNIX MG65 本地桌面驱动。
+          原生支持 **IQUNIX MG 全系列（MG65 / MG65 Pro / MG75 / MG75 Pro / MG96 / MG96 Pro）**，覆盖 **macOS (Apple Silicon arm64 & Intel x64)** 与 **Windows (x64)** 双平台的本地原生桌面驱动。
 
           ### 下载说明
           - **macOS (M1 / M2 / M3 / M4)**：下载 `*-mac-arm64.dmg`

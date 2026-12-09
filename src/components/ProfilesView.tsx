@@ -14,12 +14,15 @@ import {
 import type {
   AutoSwitchRule,
   KeyboardSnapshot,
+  MgModelSpec,
   RunningWindowInfo,
   StoreData,
 } from '../../shared/types';
+import { getModelSpec } from '../../shared/models';
 import { MORANDI_PROFILE_COLORS } from '../utils/color';
 
 interface ProfilesViewProps {
+  model: MgModelSpec;
   snapshot: KeyboardSnapshot | null;
   store: StoreData;
   connected: boolean;
@@ -30,6 +33,7 @@ interface ProfilesViewProps {
 }
 
 export const ProfilesView: React.FC<ProfilesViewProps> = ({
+  model,
   snapshot,
   store,
   connected,
@@ -55,13 +59,15 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
       notify('请先连接 MG65 读取键盘配置后再保存方案', 'error');
       return;
     }
-    const name = newName.trim() || `配置方案 ${store.profiles.length + 1}`;
+    const name = newName.trim() || `${model.name} 方案 ${store.profiles.length + 1}`;
     const updated = await window.mg65.saveProfile({
+      modelId: model.id,
       name,
-      description: newDesc.trim() || '从当前 MG65 硬件状态保存',
+      description: newDesc.trim() || `从当前 ${model.name} 硬件状态保存`,
       color: newColor,
       keymaps: structuredClone(snapshot.keymaps),
       encoders: structuredClone(snapshot.encoders),
+      encodersById: snapshot.encodersById ? structuredClone(snapshot.encodersById) : undefined,
       lighting: structuredClone(snapshot.lighting),
       macros: structuredClone(snapshot.macros),
     });
@@ -295,6 +301,7 @@ export const ProfilesView: React.FC<ProfilesViewProps> = ({
                 </div>
 
                 <div style={{ fontSize: 11.5, color: 'var(--md-on-surface-muted)', fontFamily: 'var(--font-mono)' }}>
+                  {p.modelId ? `${getModelSpec(p.modelId).name} · ` : ''}
                   {p.keymaps.length} 层键位 · 灯效 #{p.lighting.effect} (亮度 {p.lighting.brightness})
                 </div>
 

@@ -1,3 +1,13 @@
+export type MgModelId =
+  | 'mg65'
+  | 'mg65-pro'
+  | 'mg75'
+  | 'mg75-pro'
+  | 'mg96'
+  | 'mg96-pro';
+
+export type MgSeries = 'MG65' | 'MG75' | 'MG96';
+
 export interface PhysicalKey {
   id: string;
   row: number;
@@ -8,6 +18,60 @@ export interface PhysicalKey {
   h: number;
   zone: 'alpha' | 'mod' | 'accent' | 'media';
   defaultHint: string;
+}
+
+export interface XClusterArmDef {
+  id: string;
+  row: number;
+  col: number;
+  quadrant: 'tl' | 'tr' | 'bl' | 'br';
+  glyph: string;
+  defaultHint: string;
+}
+
+export interface KeycapVisualSpec {
+  kind:
+    | 'alpha'
+    | 'num-mac'
+    | 'f-mac'
+    | 'dual'
+    | 'mod-line'
+    | 'mod-bracket'
+    | 'hatch-mod'
+    | 'enter'
+    | 'shift'
+    | 'arrow'
+    | 'space'
+    | 'copper-x'
+    | 'cream-x'
+    | 'numpad-sub';
+  top?: string;
+  bot?: string;
+  sub?: string;
+  label?: string;
+  dashed?: boolean;
+  homing?: boolean;
+  arrowRot?: number;
+  side?: 'left' | 'right';
+}
+
+export interface MgModelSpec {
+  id: MgModelId;
+  series: MgSeries;
+  name: string;
+  subtitle: string;
+  hasProSidebar: boolean;
+  mainCols: number;
+  mainRows: number;
+  unitSize: number;
+  encoderId: number;
+  rollerEngraving: string;
+  mainKeys: PhysicalKey[];
+  xClusterArms: XClusterArmDef[];
+  allKeys: PhysicalKey[];
+  customKeycodes: CustomKeycodeDef[];
+  factoryL0Codes: Record<string, number>;
+  keycapVisuals: Record<string, KeycapVisualSpec>;
 }
 
 export interface PhysicalEncoder {
@@ -70,8 +134,10 @@ export interface KeyboardSnapshot {
   cols: number;
   /** keymaps[layer][row][col] = 16-bit QMK/VIA v11 keycode */
   keymaps: number[][][];
-  /** encoders[layer] = { ccw, cw } for encoder 0 */
+  /** encoders[layer] = { ccw, cw } for primary encoder (kept for backward compatibility) */
   encoders: EncoderMapping[];
+  /** encodersById[encoderId][layer] = { ccw, cw } (e0 for MG65/MG75, e1 for MG96) */
+  encodersById?: Record<number, EncoderMapping[]>;
   lighting: LightingState;
   macroCount: number;
   macroBufferSize: number;
@@ -85,11 +151,13 @@ export interface DeviceStatus {
   vid: number;
   pid: number;
   protocolVersion: number;
+  detectedSeries?: MgSeries | null;
   error?: string;
 }
 
 export interface Profile {
   id: string;
+  modelId?: MgModelId;
   name: string;
   description: string;
   color: string;
@@ -97,6 +165,7 @@ export interface Profile {
   updatedAt: string;
   keymaps: number[][][];
   encoders: EncoderMapping[];
+  encodersById?: Record<number, EncoderMapping[]>;
   lighting: LightingState;
   macros: MacroSlot[];
 }
@@ -112,6 +181,7 @@ export interface AutoSwitchRule {
 }
 
 export interface AppSettings {
+  selectedModelId: MgModelId;
   minimizeToTray: boolean;
   autoSwitchEnabled: boolean;
   activeProfileId: string | null;

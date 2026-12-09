@@ -5,12 +5,15 @@ import type {
   AppSettings,
   AutoSwitchRule,
   KeyboardSnapshot,
+  MgSeries,
   Profile,
   StoreData,
 } from '../shared/types';
+import { pickModelForDetectedSeries } from '../shared/models';
 
 const DEFAULT_STORE: StoreData = {
   settings: {
+    selectedModelId: 'mg65-pro',
     minimizeToTray: false,
     autoSwitchEnabled: false,
     activeProfileId: null,
@@ -60,8 +63,23 @@ export class LocalStore {
     return structuredClone(this.data);
   }
 
-  public ensureFactoryBackup(snapshot: KeyboardSnapshot): boolean {
+  public ensureFactoryBackup(
+    snapshot: KeyboardSnapshot,
+    detectedSeries?: MgSeries | null,
+  ): boolean {
     let changed = false;
+
+    if (detectedSeries) {
+      const nextModel = pickModelForDetectedSeries(
+        detectedSeries,
+        this.data.settings.selectedModelId,
+      );
+      if (nextModel !== this.data.settings.selectedModelId) {
+        this.data.settings.selectedModelId = nextModel;
+        changed = true;
+      }
+    }
+
     if (!this.data.factoryBackup) {
       this.data.factoryBackup = {
         capturedAt: new Date().toISOString(),

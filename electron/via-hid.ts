@@ -7,6 +7,7 @@ import {
   MG65_USAGE_PAGE,
   MG65_VID,
 } from '../shared/mg65-layout';
+import { detectSeriesFromProductName } from '../shared/models';
 import { decodeMacroBuffer, encodeMacroBuffer } from '../shared/macro-codec';
 import type {
   DeviceStatus,
@@ -126,13 +127,15 @@ export class Mg65ViaClient {
     }
     this.device = dev;
     this.devicePath = ep.path;
+    const productName = ep.product || 'IQUNIX MG Mechanical Keyboard';
     this.status = {
       connected: true,
-      productName: ep.product || 'IQUNIX MG65 Mechanical Keyboard',
+      productName,
       manufacturer: ep.manufacturer || 'IQUNIX',
       vid: ep.vendorId,
       pid: ep.productId,
       protocolVersion: this.status.protocolVersion || 11,
+      detectedSeries: detectSeriesFromProductName(productName),
       error: undefined,
     };
     return dev;
@@ -221,16 +224,20 @@ export class Mg65ViaClient {
         keymaps.push(layerGrid);
       }
 
-      // 4. Encoders (encoder 0, CCW=0, CW=1)
-      const encoders: EncoderMapping[] = [];
-      for (let l = 0; l < layers; l++) {
-        const ccwReply = this.sendReceiveSync([CMD_GET_ENCODER, l, 0, 0]);
-        const cwReply = this.sendReceiveSync([CMD_GET_ENCODER, l, 0, 1]);
-        encoders.push({
-          ccw: ((ccwReply[4] ?? 0) << 8) | (ccwReply[5] ?? 0),
-          cw: ((cwReply[4] ?? 0) << 8) | (cwReply[5] ?? 0),
-        });
+      // 4. Encoders: read both e0 (MG65/MG75) and e1 (MG96) across all layers
+      const encodersById: Record<number, EncoderMapping[]> = { 0: [], 1: [] };
+      for (const encId of [0, 1]) {
+        for (let l = 0; l < layers; l++) {
+          const ccwReply = this.sendReceiveSync([CMD_GET_ENCODER, l, encId, 0]);
+          const cwReply = this.sendReceiveSync([CMD_GET_ENCODER, l, encId, 1]);
+          encodersById[encId].push({
+            ccw: ((ccwReply[4] ?? 0) << 8) | (ccwReply[5] ?? 0),
+            cw: ((cwReply[4] ?? 0) << 8) | (cwReply[5] ?? 0),
+          });
+        }
       }
+      const primaryEncoderId = this.status.detectedSeries === 'MG96' ? 1 : 0;
+      const encoders = encodersById[primaryEncoderId];
 
       // 5. RGB Channel 3 (brightness, effect, speed, color[hue, sat])
       const bReply = this.sendReceiveSync([CMD_CUSTOM_GET_VALUE, RGB_CHANNEL, 1]);
@@ -263,6 +270,7 @@ export class Mg65ViaClient {
         cols: MG65_COLS,
         keymaps,
         encoders,
+        encodersById,
         lighting,
         macroCount,
         macroBufferSize,
@@ -353,6 +361,7 @@ export class Mg65ViaClient {
     payload: {
       keymaps?: number[][][];
       encoders?: EncoderMapping[];
+      encoderId?: number;
       lighting?: LightingState;
       macros?: MacroSlot[];
     },
@@ -376,13 +385,14 @@ export class Mg65ViaClient {
       }
 
       if (payload.encoders && payload.encoders.length > 0) {
+        const encId = payload.encoderId ?? 0;
         const layers = Math.min(this.cachedLayerCount, payload.encoders.length);
         for (let l = 0; l < layers; l++) {
           const enc = payload.encoders[l];
           this.sendReceiveSync([
             CMD_SET_ENCODER,
             l,
-            0,
+            encId,
             0,
             (enc.ccw >> 8) & 0xff,
             enc.ccw & 0xff,
@@ -390,7 +400,7 @@ export class Mg65ViaClient {
           this.sendReceiveSync([
             CMD_SET_ENCODER,
             l,
-            0,
+            encId,
             1,
             (enc.cw >> 8) & 0xff,
             enc.cw & 0xff,

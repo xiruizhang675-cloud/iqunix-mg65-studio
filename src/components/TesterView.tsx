@@ -1,33 +1,37 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Activity, RotateCcw } from 'lucide-react';
-import { MG65_KEYS } from '../../shared/mg65-layout';
 import { describeKeycode, DOM_CODE_TO_QMK } from '../../shared/keycodes';
-import type { KeyboardSnapshot } from '../../shared/types';
+import type { KeyboardSnapshot, MgModelSpec } from '../../shared/types';
 import { KeyboardCanvas } from './KeyboardCanvas';
 
 interface TesterViewProps {
+  model: MgModelSpec;
   snapshot: KeyboardSnapshot | null;
   connected: boolean;
 }
 
-export const TesterView: React.FC<TesterViewProps> = ({ snapshot, connected }) => {
+export const TesterView: React.FC<TesterViewProps> = ({ model, snapshot, connected }) => {
   const [pressedIds, setPressedIds] = useState<Set<string>>(new Set());
   const [testedIds, setTestedIds] = useState<Set<string>>(new Set());
   const [recentEvents, setRecentEvents] = useState<Array<{ id: number; label: string; code: string }>>([]);
   const [useHardwareMatrix, setUseHardwareMatrix] = useState(false);
 
+  useEffect(() => {
+    setPressedIds(new Set());
+    setTestedIds(new Set());
+  }, [model.id]);
+
   const qmkToKeyIds = useMemo(() => {
     const map = new Map<number, string[]>();
     const layer0 = snapshot?.keymaps[0];
-    if (!layer0) return map;
-    for (const k of MG65_KEYS) {
-      const kc = layer0[k.row]?.[k.col] ?? 0;
+    for (const k of model.allKeys) {
+      const kc = layer0 ? (layer0[k.row]?.[k.col] ?? 0) : (model.factoryL0Codes[k.id] ?? 0);
       const arr = map.get(kc) ?? [];
       arr.push(k.id);
       map.set(kc, arr);
     }
     return map;
-  }, [snapshot]);
+  }, [snapshot, model]);
 
   useEffect(() => {
     if (useHardwareMatrix) return;
@@ -83,7 +87,7 @@ export const TesterView: React.FC<TesterViewProps> = ({ snapshot, connected }) =
           const mat = await window.mg65.readMatrixState();
           if (!alive) break;
           const down = new Set<string>();
-          for (const k of MG65_KEYS) {
+          for (const k of model.allKeys) {
             if (mat[k.row]?.[k.col]) {
               down.add(k.id);
             }
@@ -106,7 +110,7 @@ export const TesterView: React.FC<TesterViewProps> = ({ snapshot, connected }) =
     return () => {
       alive = false;
     };
-  }, [useHardwareMatrix, connected]);
+  }, [useHardwareMatrix, connected, model]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -124,7 +128,7 @@ export const TesterView: React.FC<TesterViewProps> = ({ snapshot, connected }) =
           <Activity size={18} color="var(--md-primary)" />
           <div>
             <div style={{ fontSize: 15, fontWeight: 600 }}>
-              实时按键与轴体测试（已触发 {testedIds.size} / {MG65_KEYS.length}）
+              {model.name} 实时按键与轴体测试（已触发 {testedIds.size} / {model.allKeys.length}）
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--md-on-surface-variant)' }}>
               敲击键盘任意按键验证触发，已通过测试的键位会以柔和灰绿标记
@@ -169,8 +173,11 @@ export const TesterView: React.FC<TesterViewProps> = ({ snapshot, connected }) =
       </div>
 
       <KeyboardCanvas
+        model={model}
         layerKeymap={snapshot?.keymaps[0] ?? null}
-        encoderMapping={snapshot?.encoders[0] ?? null}
+        encoderMapping={
+          snapshot?.encodersById?.[model.encoderId]?.[0] ?? snapshot?.encoders[0] ?? null
+        }
         liveLighting={false}
         pressedKeys={pressedIds}
         testedKeys={testedIds}

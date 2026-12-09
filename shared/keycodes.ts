@@ -1,4 +1,5 @@
 import { MG65_CUSTOM_KEYCODES } from './mg65-layout';
+import type { CustomKeycodeDef } from './types';
 
 export type KeyCategory =
   | 'basic'
@@ -295,9 +296,26 @@ export function buildModKeycode(
   return mask | (basicCode & 0xff);
 }
 
-export function describeKeycode(code: number): KeycodeInfo {
+export function describeKeycode(
+  code: number,
+  customKeycodes: CustomKeycodeDef[] = MG65_CUSTOM_KEYCODES,
+): KeycodeInfo {
   if (code === 0xffff) {
     return { code, qmk: 'KC_TRNS', label: '▽', title: '未映射/透明 (0xFFFF)', category: 'basic' };
+  }
+  // Check model-specific IQUNIX custom keycodes FIRST (MG65 has 13, MG75/MG96 have 12!)
+  if (code >= 0x7f00 && code <= 0x7f1f) {
+    const custom = customKeycodes.find((c) => c.code === code);
+    if (custom) {
+      return {
+        code: custom.code,
+        qmk: custom.shortName,
+        label: custom.zhShort,
+        subLabel: 'IQ',
+        title: `${custom.zhName} — ${custom.description}`,
+        category: 'iqunix',
+      };
+    }
   }
   const direct = KEYCODE_MAP.get(code);
   if (direct) return direct;

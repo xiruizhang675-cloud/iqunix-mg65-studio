@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Keyboard, Layers, Search, Sliders, Sparkles } from 'lucide-react';
-import { MG65_CUSTOM_KEYCODES, MG65_LAYER_NAMES } from '../../shared/mg65-layout';
+import { MG65_LAYER_NAMES } from '../../shared/mg65-layout';
 import {
   ALL_KEYCODES,
   buildModKeycode,
@@ -8,10 +8,11 @@ import {
   DOM_CODE_TO_QMK,
   type KeyCategory,
 } from '../../shared/keycodes';
-import type { KeyboardSnapshot } from '../../shared/types';
+import type { KeyboardSnapshot, MgModelSpec } from '../../shared/types';
 import { KeyboardCanvas, type SelectedTarget } from './KeyboardCanvas';
 
 interface KeymapViewProps {
+  model: MgModelSpec;
   snapshot: KeyboardSnapshot | null;
   connected: boolean;
   onAssignKey: (layer: number, row: number, col: number, keycode: number) => Promise<void>;
@@ -29,6 +30,7 @@ const CATEGORY_TABS: Array<{ id: KeyCategory | 'combo'; label: string }> = [
 ];
 
 export const KeymapView: React.FC<KeymapViewProps> = ({
+  model,
   snapshot,
   connected,
   onAssignKey,
@@ -40,6 +42,10 @@ export const KeymapView: React.FC<KeymapViewProps> = ({
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    setSelected(null);
+  }, [model.id]);
+
   const [modCtrl, setModCtrl] = useState(true);
   const [modShift, setModShift] = useState(false);
   const [modAlt, setModAlt] = useState(false);
@@ -49,23 +55,39 @@ export const KeymapView: React.FC<KeymapViewProps> = ({
   const [capturingKey, setCapturingKey] = useState(false);
 
   const layerKeymap = snapshot?.keymaps[activeLayer] ?? null;
-  const encoderMapping = snapshot?.encoders[activeLayer] ?? null;
+  const encoderMapping =
+    snapshot?.encodersById?.[model.encoderId]?.[activeLayer] ??
+    snapshot?.encoders[activeLayer] ??
+    null;
 
   const selectedCode = useMemo(() => {
     if (!selected || !snapshot) return null;
     if (selected.type === 'key') {
       return snapshot.keymaps[activeLayer]?.[selected.key.row]?.[selected.key.col] ?? 0;
     }
-    const enc = snapshot.encoders[activeLayer];
-    return enc ? (selected.direction === 'cw' ? enc.cw : enc.ccw) : 0;
-  }, [selected, snapshot, activeLayer]);
+    return encoderMapping ? (selected.direction === 'cw' ? encoderMapping.cw : encoderMapping.ccw) : 0;
+  }, [selected, snapshot, activeLayer, encoderMapping]);
 
-  const selectedInfo = selectedCode !== null ? describeKeycode(selectedCode) : null;
+  const selectedInfo =
+    selectedCode !== null ? describeKeycode(selectedCode, model.customKeycodes) : null;
+
+  const modelAllKeycodes = useMemo(() => {
+    const nonCustom = ALL_KEYCODES.filter((k) => k.category !== 'iqunix');
+    const customMapped = model.customKeycodes.map((c) => ({
+      code: c.code,
+      qmk: c.shortName,
+      label: c.zhShort,
+      subLabel: 'IQ',
+      title: `${c.zhName} — ${c.description}`,
+      category: 'iqunix' as KeyCategory,
+    }));
+    return [...nonCustom, ...customMapped];
+  }, [model.customKeycodes]);
 
   const filteredKeycodes = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (q) {
-      return ALL_KEYCODES.filter(
+      return modelAllKeycodes.filter(
         (k) =>
           k.label.toLowerCase().includes(q) ||
           k.qmk.toLowerCase().includes(q) ||
@@ -73,10 +95,10 @@ export const KeymapView: React.FC<KeymapViewProps> = ({
       );
     }
     if (category === 'combo') {
-      return ALL_KEYCODES.filter((k) => k.category === 'special');
+      return modelAllKeycodes.filter((k) => k.category === 'special');
     }
-    return ALL_KEYCODES.filter((k) => k.category === category);
-  }, [category, search]);
+    return modelAllKeycodes.filter((k) => k.category === category);
+  }, [category, search, modelAllKeycodes]);
 
   const basicOnly = useMemo(
     () => ALL_KEYCODES.filter((k) => k.category === 'basic' && k.code >= 0x04 && k.code <= 0xe7),
@@ -151,8 +173,9 @@ export const KeymapView: React.FC<KeymapViewProps> = ({
         </span>
       </div>
 
-      {/* Calm Tactile MG65 Canvas (no rainbow glow here) */}
+      {/* Calm Tactile MG Series Canvas (no rainbow glow here) */}
       <KeyboardCanvas
+        model={model}
         layerKeymap={layerKeymap}
         encoderMapping={encoderMapping}
         activeLayer={activeLayer}
@@ -272,7 +295,7 @@ export const KeymapView: React.FC<KeymapViewProps> = ({
               gap: 10,
             }}
           >
-            {MG65_CUSTOM_KEYCODES.map((c) => (
+            {model.customKeycodes.map((c) => (
               <button
                 key={c.code}
                 type="button"

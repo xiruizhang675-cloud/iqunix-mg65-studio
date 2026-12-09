@@ -12,6 +12,7 @@ import path from 'node:path';
 import { Mg65ViaClient } from './via-hid';
 import { LocalStore } from './store';
 import { ForegroundWindowWatcher } from './window-watcher';
+import { getModelSpec } from '../shared/models';
 import type {
   AppSettings,
   AutoSwitchRule,
@@ -134,10 +135,14 @@ async function applyProfileInternal(
   const applyKeymap = opts?.applyKeymap ?? true;
   const applyLighting = opts?.applyLighting ?? true;
   const applyMacros = opts?.applyMacros ?? true;
+  const activeModel = getModelSpec(store.getData().settings.selectedModelId);
+  const encList =
+    profile.encodersById?.[activeModel.encoderId] ?? profile.encoders;
 
   await via.applyFullState({
     keymaps: applyKeymap ? profile.keymaps : undefined,
-    encoders: applyKeymap ? profile.encoders : undefined,
+    encoders: applyKeymap ? encList : undefined,
+    encoderId: activeModel.encoderId,
     lighting: applyLighting ? profile.lighting : undefined,
     macros: applyMacros ? profile.macros : undefined,
   });
@@ -208,7 +213,7 @@ function startHotplugPolling(): void {
     if (present && !via.isConnected()) {
       try {
         const snap = await via.connectAndRead();
-        store.ensureFactoryBackup(snap);
+        store.ensureFactoryBackup(snap, via.getStatus().detectedSeries);
         sendToRenderer('mg65:status-changed', via.getStatus());
         sendToRenderer('mg65:snapshot-updated', snap);
         rebuildTrayMenu();
@@ -232,7 +237,7 @@ function createWindow(): void {
     minHeight: 700,
     backgroundColor: '#F8F5EF',
     icon: loadAppIcon(),
-    title: 'IQUNIX MG65 Studio',
+    title: 'IQUNIX MG Studio',
     ...(isMac
       ? {
           titleBarStyle: 'hiddenInset' as const,
@@ -329,7 +334,7 @@ function registerIpc(): void {
   ipcMain.handle('mg65:connect-and-read', async () => {
     try {
       const snapshot = await via.connectAndRead();
-      store.ensureFactoryBackup(snapshot);
+      store.ensureFactoryBackup(snapshot, via.getStatus().detectedSeries);
       rebuildTrayMenu();
       return { status: via.getStatus(), snapshot };
     } catch (err) {
@@ -396,9 +401,11 @@ function registerIpc(): void {
     if (!backup) {
       throw new Error('尚无出厂备份数据');
     }
+    const activeModel = getModelSpec(store.getData().settings.selectedModelId);
     await via.applyFullState({
       keymaps: backup.keymaps,
       encoders: backup.encoders,
+      encoderId: activeModel.encoderId,
       lighting: backup.lighting,
       macros: backup.macros,
     });

@@ -18,6 +18,12 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Personal raw reference photos & uncropped source artwork (processed assets live in build/ & src/assets/)
+# Personal raw reference photos, uncropped source artwork & vendor JSONs (embedded in shared/models.ts)
 实体键盘照片_*.jpg
 圆角矩形logo.PNG
+mg65pro.jpeg
+mg75pro.jpeg
+mg96pro.jpeg
+MG75-J..SB.json
+MG96-USB.json
+CLAUDE.md

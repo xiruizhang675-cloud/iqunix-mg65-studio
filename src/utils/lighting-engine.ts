@@ -1,5 +1,4 @@
-import { MG65_KEYS } from '../../shared/mg65-layout';
-import type { LightingState } from '../../shared/types';
+import type { LightingState, MgModelSpec } from '../../shared/types';
 import { qmkHsvToRgb } from './color';
 
 export interface RgbColor {
@@ -17,20 +16,14 @@ export interface KeyTrigger {
   hue: number;
 }
 
-const BOARD_W = 18.25;
-const BOARD_H = 5.0;
-const CX = 8.4;
-const CY = 2.4;
-
-// Precomputed normalized center for every physical key
-export const KEY_CENTERS = MG65_KEYS.map((k, idx) => ({
-  id: k.id,
-  idx,
-  x: k.x + k.w / 2,
-  y: k.y + k.h / 2,
-  row: Math.round(k.y),
-  seed: Math.sin((idx + 1) * 12.9898) * 43758.5453,
-}));
+export interface KeyCenter {
+  id: string;
+  idx: number;
+  x: number;
+  y: number;
+  row: number;
+  seed: number;
+}
 
 export const REACTIVE_EFFECTS = new Set([7, 8, 9, 17]);
 
@@ -38,28 +31,51 @@ function fract(v: number): number {
   return v - Math.floor(v);
 }
 
+const centersCache = new Map<string, KeyCenter[]>();
+
+export function getKeyCenters(model: MgModelSpec): KeyCenter[] {
+  const cached = centersCache.get(model.id);
+  if (cached) return cached;
+  const list: KeyCenter[] = model.allKeys.map((k, idx) => ({
+    id: k.id,
+    idx,
+    x: k.x + k.w / 2,
+    y: k.y + k.h / 2,
+    row: Math.round(k.y),
+    seed: Math.sin((idx + 1) * 12.9898) * 43758.5453,
+  }));
+  centersCache.set(model.id, list);
+  return list;
+}
+
 /**
- * Evaluates real-time RGB color for every single physical key of the MG65
+ * Evaluates real-time RGB color for every physical key of the selected MG Series model
  * across all 19 hardware lighting modes at timestamp `timeSec`.
  */
 export function computePerKeyFrame(
+  model: MgModelSpec,
   lighting: LightingState,
   timeSec: number,
   triggers: KeyTrigger[],
 ): RgbColor[] {
+  const centers = getKeyCenters(model);
   const { effect, brightness, speed, hue, saturation } = lighting;
   const master = Math.max(0, Math.min(9, brightness)) / 9;
 
   if (effect === 0 || master <= 0.001) {
-    return KEY_CENTERS.map(() => ({ r: 0, g: 0, b: 0, intensity: 0 }));
+    return centers.map(() => ({ r: 0, g: 0, b: 0, intensity: 0 }));
   }
 
-  // Speed factor mapped from 0..4 -> smooth real-world tempo
+  const boardW = model.mainCols + (model.hasProSidebar ? 2.25 : 0);
+  const boardH = model.mainRows;
+  const cx = model.mainCols / 2;
+  const cy = boardH / 2;
+
   const spd = 0.45 + speed * 0.42;
   const t = timeSec * spd;
   const baseRgb = qmkHsvToRgb(hue, saturation, 255);
 
-  return KEY_CENTERS.map((k) => {
+  return centers.map((k) => {
     let r = baseRgb.r;
     let g = baseRgb.g;
     let b = baseRgb.b;
@@ -68,7 +84,7 @@ export function computePerKeyFrame(
     switch (effect) {
       case 1: {
         // WAVE_MODE: smooth horizontal rainbow sweep
-        const h = (k.x / BOARD_W) * 255 - t * 68;
+        const h = (k.x / boardW) * 255 - t * 68;
         const c = qmkHsvToRgb(h, Math.max(190, saturation), 255);
         r = c.r;
         g = c.g;
@@ -91,11 +107,11 @@ export function computePerKeyFrame(
       }
       case 3: {
         // VORTEX_MODE: rotating color vortex around keyboard center
-        const dx = k.x - CX;
-        const dy = (k.y - CY) * 1.7;
+        const dx = k.x - cx;
+        const dy = (k.y - cy) * 1.7;
         const angle = Math.atan2(dy, dx);
         const dist = Math.hypot(dx, dy);
-        const h = ((angle / (Math.PI * 2)) * 255) + dist * 12 - t * 80;
+        const h = (angle / (Math.PI * 2)) * 255 + dist * 12 - t * 80;
         const c = qmkHsvToRgb(h, 230, 255);
         r = c.r;
         g = c.g;
@@ -195,8 +211,8 @@ export function computePerKeyFrame(
       }
       case 11: {
         // FLOWERS_OPEN_MODE: blooming multi-hue floral petals
-        const dx = k.x - CX;
-        const dy = (k.y - CY) * 1.5;
+        const dx = k.x - cx;
+        const dy = (k.y - cy) * 1.5;
         const angle = Math.atan2(dy, dx);
         const dist = Math.hypot(dx, dy);
         const petal = 0.5 + 0.5 * Math.sin(angle * 5 + dist * 0.6 - t * 2.4);
@@ -210,12 +226,12 @@ export function computePerKeyFrame(
       }
       case 12: {
         // TRAVERSE_MODE: luminous runner weaving across keys sequentially
-        const total = KEY_CENTERS.length;
-        const head = (t * 22) % total;
+        const total = centers.length;
+        const head = (t * 24) % total;
         let diff = head - k.idx;
         if (diff < 0) diff += total;
-        level = diff < 12 ? Math.pow(1 - diff / 12, 1.7) : 0.06;
-        const c = qmkHsvToRgb(hue + k.idx * 3.5 + t * 20, Math.max(180, saturation), 255);
+        level = diff < 14 ? Math.pow(1 - diff / 14, 1.7) : 0.06;
+        const c = qmkHsvToRgb(hue + k.idx * 3.0 + t * 20, Math.max(180, saturation), 255);
         r = c.r;
         g = c.g;
         b = c.b;
@@ -223,11 +239,11 @@ export function computePerKeyFrame(
       }
       case 13: {
         // WAVE_BAR_MODE: symmetrical oscillating wave bars
-        const symX = Math.abs(k.x - CX);
-        const barHeight = 2.5 + 2.3 * Math.sin(symX * 0.55 - t * 3.0);
-        const fromBottom = BOARD_H - k.y;
+        const symX = Math.abs(k.x - cx);
+        const barHeight = (boardH / 2) + (boardH / 2 - 0.2) * Math.sin(symX * 0.55 - t * 3.0);
+        const fromBottom = boardH - k.y;
         level = fromBottom <= barHeight ? 0.95 : Math.max(0.06, 1 - (fromBottom - barHeight) * 0.75);
-        const c = qmkHsvToRgb(hue + symX * 16 + t * 28, Math.max(190, saturation), 255);
+        const c = qmkHsvToRgb(hue + symX * 15 + t * 28, Math.max(190, saturation), 255);
         r = c.r;
         g = c.g;
         b = c.b;
@@ -236,12 +252,13 @@ export function computePerKeyFrame(
       case 14: {
         // METEOR_MODE: diagonal streaking meteors with tails
         const diag = k.x * 0.85 + k.y * 1.1;
-        const pos = (t * 9.5) % 26;
+        const span = boardW + boardH + 8;
+        const pos = (t * 10.5) % span;
         let d = pos - diag;
-        if (d < -13) d += 26;
-        if (d > 13) d -= 26;
+        if (d < -span / 2) d += span;
+        if (d > span / 2) d -= span;
         level = d >= 0 && d < 6.5 ? Math.pow(1 - d / 6.5, 2.0) : 0.05;
-        const c = qmkHsvToRgb(hue + diag * 9, saturation, 255);
+        const c = qmkHsvToRgb(hue + diag * 8, saturation, 255);
         r = c.r;
         g = c.g;
         b = c.b;
@@ -251,10 +268,10 @@ export function computePerKeyFrame(
         // RAIN_MODE: vertical raindrops sliding down columns
         const colBucket = Math.floor(k.x);
         const colSeed = fract(Math.sin((colBucket + 1) * 78.233) * 43758.5453);
-        const dropY = ((t * (2.6 + colSeed * 2.2) + colSeed * 12) % 8.5) - 1.5;
+        const dropY = ((t * (2.6 + colSeed * 2.2) + colSeed * 12) % (boardH + 3.5)) - 1.5;
         const d = dropY - k.y;
         level = d >= 0 && d < 2.6 ? Math.pow(1 - d / 2.6, 1.8) : 0.04;
-        const c = qmkHsvToRgb(hue + colBucket * 11 + t * 14, Math.max(160, saturation), 255);
+        const c = qmkHsvToRgb(hue + colBucket * 10 + t * 14, Math.max(160, saturation), 255);
         r = c.r;
         g = c.g;
         b = c.b;
@@ -262,7 +279,7 @@ export function computePerKeyFrame(
       }
       case 16: {
         // SCAN_MODE: radar vertical light bar scanning left <-> right
-        const scanX = (0.5 + 0.5 * Math.sin(t * 2.0)) * BOARD_W;
+        const scanX = (0.5 + 0.5 * Math.sin(t * 2.0)) * boardW;
         const dist = Math.abs(k.x - scanX);
         level = Math.max(0.06, Math.exp(-Math.pow(dist * 0.65, 2)));
         break;
@@ -292,8 +309,8 @@ export function computePerKeyFrame(
       }
       case 18: {
         // CENTER_SPREAD_MODE: continuous concentric spectrum radiating from center
-        const dist = Math.hypot(k.x - CX, (k.y - CY) * 1.55);
-        const h = dist * 22 - t * 72 + hue;
+        const dist = Math.hypot(k.x - cx, (k.y - cy) * 1.55);
+        const h = dist * 20 - t * 72 + hue;
         const c = qmkHsvToRgb(h, Math.max(200, saturation), 255);
         r = c.r;
         g = c.g;

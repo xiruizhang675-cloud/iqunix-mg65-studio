@@ -1,7 +1,7 @@
 {
   "name": "iqunix-mg65-studio",
-  "version": "1.1.0",
-  "description": "Local native desktop configurator for IQUNIX MG65 keyboards over VIA v11 Raw HID",
+  "version": "1.2.0",
+  "description": "Local native desktop configurator for IQUNIX MG Series (MG65 / MG75 / MG96 & Pro) keyboards over VIA v11 Raw HID",
   "license": "MIT",
   "author": "zhangxirui",
   "homepage": "https://github.com/xiruizhang675-cloud/iqunix-mg65-studio#readme",
@@ -16,6 +16,8 @@
     "hid",
     "iqunix",
     "mg65",
+    "mg75",
+    "mg96",
     "electron",
     "material-3"
   ],

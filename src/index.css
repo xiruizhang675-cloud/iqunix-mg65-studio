@@ -626,6 +626,10 @@ input[type='range']::-webkit-slider-thumb:hover {
   justify-content: center;
 }
 
+.mg65-storage-box.tall-6row {
+  height: 114px;
+}
+
 .mg65-storage-lid {
   width: 100%;
   height: 100%;

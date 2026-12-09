@@ -14,8 +14,10 @@ import type {
   KeyboardSnapshot,
   LightingState,
   MacroSlot,
+  MgModelId,
   StoreData,
 } from '../shared/types';
+import { getModelSpec, MG_MODEL_LIST } from '../shared/models';
 import { KeymapView } from './components/KeymapView';
 import { LightingView } from './components/LightingView';
 import { MacroView } from './components/MacroView';
@@ -33,6 +35,7 @@ interface ToastItem {
 
 const DEFAULT_STORE: StoreData = {
   settings: {
+    selectedModelId: 'mg65-pro',
     minimizeToTray: false,
     autoSwitchEnabled: false,
     activeProfileId: null,
@@ -131,19 +134,36 @@ export default function App() {
     }
   };
 
+  const activeModel = getModelSpec(store.settings.selectedModelId);
+
+  const handleModelChange = async (modelId: MgModelId) => {
+    const updated = await window.mg65.updateSettings({ selectedModelId: modelId });
+    setStore(updated);
+    const spec = getModelSpec(modelId);
+    notify(`已切换键盘模型为 ${spec.name}（${spec.subtitle}）`, 'info');
+  };
+
   const handleAssignEncoder = async (layer: number, clockwise: boolean, keycode: number) => {
+    const encId = activeModel.encoderId;
     try {
-      await window.mg65.setEncoder(layer, 0, clockwise, keycode);
+      await window.mg65.setEncoder(layer, encId, clockwise, keycode);
       setSnapshot((prev) => {
         if (!prev) return prev;
         const nextEnc = structuredClone(prev.encoders);
-        if (clockwise) nextEnc[layer].cw = keycode;
-        else nextEnc[layer].ccw = keycode;
-        return { ...prev, encoders: nextEnc };
+        if (nextEnc[layer]) {
+          if (clockwise) nextEnc[layer].cw = keycode;
+          else nextEnc[layer].ccw = keycode;
+        }
+        const nextById = prev.encodersById ? structuredClone(prev.encodersById) : undefined;
+        if (nextById?.[encId]?.[layer]) {
+          if (clockwise) nextById[encId][layer].cw = keycode;
+          else nextById[encId][layer].ccw = keycode;
+        }
+        return { ...prev, encoders: nextEnc, encodersById: nextById };
       });
-      notify(`旋钮${clockwise ? '顺时针' : '逆时针'}功能已更新`, 'success');
+      notify(`滚轮${clockwise ? '向上滚动 (CW)' : '向下滚动 (CCW)'}功能已更新`, 'success');
     } catch (err) {
-      notify(err instanceof Error ? err.message : '写入旋钮失败', 'error');
+      notify(err instanceof Error ? err.message : '写入滚轮失败', 'error');
     }
   };
 
@@ -212,7 +232,7 @@ export default function App() {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <img
             src={appIconUrl}
-            alt="MG65 Studio"
+            alt="MG Studio"
             style={{
               width: 28,
               height: 28,
@@ -221,8 +241,31 @@ export default function App() {
             }}
           />
           <span style={{ fontSize: 14.5, fontWeight: 600, letterSpacing: '-0.01em' }}>
-            IQUNIX MG65 Studio
+            IQUNIX MG Studio
           </span>
+          <select
+            className="input-field no-drag"
+            title="选择当前键盘型号（标准版无右侧滚轮/X键栏，Pro版含右侧栏）"
+            value={activeModel.id}
+            onChange={(e) => void handleModelChange(e.target.value as MgModelId)}
+            style={{
+              height: 28,
+              padding: '0 10px',
+              borderRadius: 'var(--radius-pill)',
+              fontSize: 12,
+              fontWeight: 600,
+              background: 'var(--md-primary-container)',
+              color: 'var(--md-on-primary-container)',
+              borderColor: 'transparent',
+              cursor: 'pointer',
+            }}
+          >
+            {MG_MODEL_LIST.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name} ({m.hasProSidebar ? 'Pro' : '标准版'})
+              </option>
+            ))}
+          </select>
         </div>
 
         <div className="no-drag" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -290,10 +333,10 @@ export default function App() {
             }}
           >
             <div style={{ fontWeight: 600, color: 'var(--md-on-surface)', marginBottom: 2 }}>
-              设备参数
+              {activeModel.name}
             </div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>VID 0x320F · PID 0x5055</div>
-            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 11 }}>矩阵 8 × 16 · 4 层</div>
+            <div style={{ fontSize: 11 }}>{activeModel.subtitle}</div>
+            <div style={{ fontFamily: 'var(--font-mono)', fontSize: 10.5 }}>VID 0x320F · PID 0x5055</div>
             <div style={{ fontSize: 11 }}>
               应用联动：{store.settings.autoSwitchEnabled ? '已开启' : '未开启'}
             </div>
@@ -317,7 +360,7 @@ export default function App() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                 <WifiOff size={15} />
                 <span>
-                  未检测到 MG65 USB 连接（请通过数据线连接并按 Fn+T 切至有线模式）。后台会自动重试连接，您仍可离线编辑本地方案。
+                  未检测到 MG 系列 USB 连接（请通过数据线连接并按 Fn+T 切至有线模式）。后台会自动重试连接，您也可在顶部切换任意型号离线预览或编辑本地方案。
                 </span>
               </div>
               <button
@@ -333,6 +376,7 @@ export default function App() {
           <div className="view-scroll">
             {tab === 'keymap' && (
               <KeymapView
+                model={activeModel}
                 snapshot={snapshot}
                 connected={status.connected}
                 onAssignKey={handleAssignKey}
@@ -341,6 +385,7 @@ export default function App() {
             )}
             {tab === 'lighting' && (
               <LightingView
+                model={activeModel}
                 snapshot={snapshot}
                 connected={status.connected}
                 onUpdateLighting={handleUpdateLighting}
@@ -355,6 +400,7 @@ export default function App() {
             )}
             {tab === 'profiles' && (
               <ProfilesView
+                model={activeModel}
                 snapshot={snapshot}
                 store={store}
                 connected={status.connected}
@@ -365,7 +411,7 @@ export default function App() {
               />
             )}
             {tab === 'tester' && (
-              <TesterView snapshot={snapshot} connected={status.connected} />
+              <TesterView model={activeModel} snapshot={snapshot} connected={status.connected} />
             )}
           </div>
         </main>
