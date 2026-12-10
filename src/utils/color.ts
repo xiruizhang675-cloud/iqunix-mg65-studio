@@ -58,16 +58,16 @@ export function hexToQmkHsv(hex: string): { hue: number; saturation: number } {
   };
 }
 
-/** Curated lighting color presets for hardware RGB control */
+/** High-distinction hardware RGB presets tuned for physical LED matrices */
 export const LIGHTING_SWATCHES = [
-  { name: '暖白光', hex: '#FFF2DC', hue: 26, sat: 42 },
-  { name: '月光白', hex: '#F4F7FF', hue: 158, sat: 16 },
-  { name: '松霜绿', hex: '#7DC99F', hue: 104, sat: 110 },
-  { name: '冰雾蓝', hex: '#7CC6E8', hue: 141, sat: 120 },
-  { name: '暮光琥珀', hex: '#F5A65B', hue: 21, sat: 175 },
-  { name: '落日珊瑚', hex: '#F0715B', hue: 6, sat: 170 },
-  { name: '薰衣草紫', hex: '#A794E8', hue: 180, sat: 110 },
-  { name: '绯樱粉', hex: '#EE95B4', hue: 240, sat: 110 },
+  { name: '正红', hex: '#FF2A2A', hue: 0, sat: 255 },
+  { name: '炽橙', hex: '#FF7B1A', hue: 18, sat: 255 },
+  { name: '琥珀黄', hex: '#FFD01A', hue: 36, sat: 255 },
+  { name: '翠绿', hex: '#22E04B', hue: 85, sat: 255 },
+  { name: '湖蓝', hex: '#1AE5E5', hue: 128, sat: 255 },
+  { name: '深宝蓝', hex: '#2E6BFF', hue: 168, sat: 255 },
+  { name: '霓虹紫', hex: '#B833FF', hue: 205, sat: 255 },
+  { name: '纯净白', hex: '#FFFFFF', hue: 0, sat: 0 },
 ];
 
 /** Restrained monochromatic / analogous Morandi colors for UI profile tags */

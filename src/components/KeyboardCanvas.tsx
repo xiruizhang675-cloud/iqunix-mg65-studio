@@ -87,7 +87,6 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
   const lightingRef = useRef<LightingState | null>(lighting);
   const modelRef = useRef<MgModelSpec>(model);
   const triggersRef = useRef<KeyTrigger[]>([]);
-  const hueCounterRef = useRef<number>(12);
 
   lightingRef.current = lighting;
   modelRef.current = model;
@@ -103,16 +102,12 @@ export const KeyboardCanvas: React.FC<KeyboardCanvasProps> = ({
     const kc = centers[keyIdx];
     if (!kc) return;
     const nowSec = performance.now() / 1000;
-    hueCounterRef.current = (hueCounterRef.current + 39) % 256;
     triggersRef.current.push({
       x: kc.x,
       y: kc.y,
       keyIndex: keyIdx,
       time: nowSec,
-      hue:
-        lightingRef.current?.effect === 17
-          ? hueCounterRef.current
-          : (lightingRef.current?.hue ?? 0),
+      hue: lightingRef.current?.hue ?? 0,
     });
     if (triggersRef.current.length > 24) {
       triggersRef.current = triggersRef.current.slice(-24);
