@@ -53,6 +53,7 @@ export class Mg65ViaClient {
   private cachedLayerCount = 4;
   private cachedMacroCount = 16;
   private cachedMacroBufSize = 512;
+  private lastLighting: LightingState | null = null;
 
   private enqueue<T>(fn: () => Promise<T> | T): Promise<T> {
     const next = this.queue.then(fn, fn);
@@ -251,6 +252,7 @@ export class Mg65ViaClient {
         hue: cReply[3] ?? 0,
         saturation: cReply[4] ?? 255,
       };
+      this.lastLighting = { ...lighting };
 
       // 6. Macros
       const mcReply = this.sendReceiveSync([CMD_MACRO_GET_COUNT]);
@@ -328,20 +330,47 @@ export class Mg65ViaClient {
 
   public async setLighting(lighting: LightingState, save = true): Promise<void> {
     return this.enqueue(() => {
-      const brightness = Math.max(0, Math.min(9, Math.round(lighting.brightness)));
-      const effect = Math.max(0, Math.min(18, Math.round(lighting.effect)));
-      const speed = Math.max(0, Math.min(4, Math.round(lighting.speed)));
-      const hue = Math.max(0, Math.min(255, Math.round(lighting.hue)));
-      const saturation = Math.max(0, Math.min(255, Math.round(lighting.saturation)));
+      const next: LightingState = {
+        brightness: Math.max(0, Math.min(9, Math.round(lighting.brightness))),
+        effect: Math.max(0, Math.min(18, Math.round(lighting.effect))),
+        speed: Math.max(0, Math.min(4, Math.round(lighting.speed))),
+        hue: Math.max(0, Math.min(255, Math.round(lighting.hue))),
+        saturation: Math.max(0, Math.min(255, Math.round(lighting.saturation))),
+      };
 
-      this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 2, effect]);
-      this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 1, brightness]);
-      this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 3, speed]);
-      this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 4, hue, saturation]);
+      const prev = this.lastLighting;
+      const onlyBrightness =
+        prev !== null &&
+        prev.effect === next.effect &&
+        prev.speed === next.speed &&
+        prev.brightness !== next.brightness;
+      const onlySpeed =
+        prev !== null &&
+        prev.effect === next.effect &&
+        prev.brightness === next.brightness &&
+        prev.speed !== next.speed;
+
+      // Never write channel 3 value 4 (color/saturation): MG firmware shares
+      // saturation globally across all 18 effects and ignores VIA hue, which
+      // bleaches rainbow modes and conflicts with onboard Fn + Right Shift.
+      if (onlyBrightness) {
+        this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 1, next.brightness]);
+      } else if (onlySpeed) {
+        this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 3, next.speed]);
+      } else {
+        this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 2, next.effect]);
+        if (!prev || prev.brightness !== next.brightness) {
+          this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 1, next.brightness]);
+        }
+        if (!prev || prev.speed !== next.speed) {
+          this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 3, next.speed]);
+        }
+      }
 
       if (save) {
         this.sendReceiveSync([CMD_CUSTOM_SAVE, RGB_CHANNEL]);
       }
+      this.lastLighting = next;
     });
   }
 
@@ -413,8 +442,8 @@ export class Mg65ViaClient {
         this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 2, effect]);
         this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 1, brightness]);
         this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 3, speed]);
-        this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 4, hue, saturation]);
         this.sendReceiveSync([CMD_CUSTOM_SAVE, RGB_CHANNEL]);
+        this.lastLighting = { brightness, effect, speed, hue, saturation };
       }
 
       if (payload.macros) {

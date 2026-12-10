@@ -32,44 +32,6 @@ export function qmkHsvToHex(h: number, s: number, v = 255): string {
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
 
-export function hexToQmkHsv(hex: string): { hue: number; saturation: number } {
-  const clean = hex.replace('#', '');
-  const r = parseInt(clean.slice(0, 2), 16) / 255;
-  const g = parseInt(clean.slice(2, 4), 16) / 255;
-  const b = parseInt(clean.slice(4, 6), 16) / 255;
-
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-
-  let h = 0;
-  if (d !== 0) {
-    if (max === r) h = ((g - b) / d) % 6;
-    else if (max === g) h = (b - r) / d + 2;
-    else h = (r - g) / d + 4;
-    h *= 60;
-    if (h < 0) h += 360;
-  }
-
-  const s = max === 0 ? 0 : d / max;
-  return {
-    hue: Math.round((h / 360) * 255) & 0xff,
-    saturation: Math.round(s * 255),
-  };
-}
-
-/** Curated lighting color presets for hardware RGB control */
-export const LIGHTING_SWATCHES = [
-  { name: '暖白光', hex: '#FFF2DC', hue: 26, sat: 42 },
-  { name: '月光白', hex: '#F4F7FF', hue: 158, sat: 16 },
-  { name: '松霜绿', hex: '#7DC99F', hue: 104, sat: 110 },
-  { name: '冰雾蓝', hex: '#7CC6E8', hue: 141, sat: 120 },
-  { name: '暮光琥珀', hex: '#F5A65B', hue: 21, sat: 175 },
-  { name: '落日珊瑚', hex: '#F0715B', hue: 6, sat: 170 },
-  { name: '薰衣草紫', hex: '#A794E8', hue: 180, sat: 110 },
-  { name: '绯樱粉', hex: '#EE95B4', hue: 240, sat: 110 },
-];
-
 /** Restrained monochromatic / analogous Morandi colors for UI profile tags */
 export const MORANDI_PROFILE_COLORS = [
   '#996152', // 莫兰迪陶土

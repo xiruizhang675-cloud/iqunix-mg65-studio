@@ -25,7 +25,7 @@ export interface KeyCenter {
   seed: number;
 }
 
-export const REACTIVE_EFFECTS = new Set([7, 8, 9, 17]);
+export const REACTIVE_EFFECTS = new Set([7, 8, 9]);
 
 function fract(v: number): number {
   return v - Math.floor(v);
@@ -132,8 +132,13 @@ export function computePerKeyFrame(
         break;
       }
       case 6: {
-        // LIGHT_MODE: pure steady backlight
-        level = 1.0;
+        // RADIAL_SPREAD: center-spreading circular gradient
+        const dist = Math.hypot(k.x - cx, (k.y - cy) * 1.5);
+        const h = dist * 22 - t * 68;
+        const c = qmkHsvToRgb(h, 235, 255);
+        r = c.r;
+        g = c.g;
+        b = c.b;
         break;
       }
       case 7: {
@@ -285,26 +290,8 @@ export function computePerKeyFrame(
         break;
       }
       case 17: {
-        // TRIGGER_COLOUR_MODE: reactive chromatic burst per key
-        let acc = 0;
-        let hitHue = hue;
-        for (const tr of triggers) {
-          const age = timeSec - tr.time;
-          if (age < 0 || age > 2.0) continue;
-          const dist = Math.hypot(k.x - tr.x, k.y - tr.y);
-          if (dist < 1.15) {
-            const val = Math.pow(1 - age / 2.0, 1.5) * (1 - dist * 0.45);
-            if (val > acc) {
-              acc = val;
-              hitHue = tr.hue;
-            }
-          }
-        }
-        const c = qmkHsvToRgb(hitHue, 235, 255);
-        r = c.r;
-        g = c.g;
-        b = c.b;
-        level = acc;
+        // SOLID_COLOR: steady uniform custom HSV backlight
+        level = 1.0;
         break;
       }
       case 18: {
