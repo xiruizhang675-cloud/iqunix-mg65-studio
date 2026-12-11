@@ -33,30 +33,20 @@ export function decodeMacroBuffer(buffer: Uint8Array, macroCount: number): Macro
       if (b === SS_QMK_PREFIX && offset < buffer.length) {
         flushText();
         const op = buffer[offset++];
-        if (op === SS_TAP_CODE && offset < buffer.length) {
+        if (op === MACRO_TERMINATOR) {
+          break;
+        } else if (op === SS_TAP_CODE && offset < buffer.length) {
           const kc = buffer[offset++];
-          if (kc !== MACRO_TERMINATOR) {
-            actions.push({ type: 'tap', keycode: kc });
-          } else {
-            offset--;
-            break;
-          }
+          if (kc === MACRO_TERMINATOR) break;
+          actions.push({ type: 'tap', keycode: kc });
         } else if (op === SS_DOWN_CODE && offset < buffer.length) {
           const kc = buffer[offset++];
-          if (kc !== MACRO_TERMINATOR) {
-            actions.push({ type: 'down', keycode: kc });
-          } else {
-            offset--;
-            break;
-          }
+          if (kc === MACRO_TERMINATOR) break;
+          actions.push({ type: 'down', keycode: kc });
         } else if (op === SS_UP_CODE && offset < buffer.length) {
           const kc = buffer[offset++];
-          if (kc !== MACRO_TERMINATOR) {
-            actions.push({ type: 'up', keycode: kc });
-          } else {
-            offset--;
-            break;
-          }
+          if (kc === MACRO_TERMINATOR) break;
+          actions.push({ type: 'up', keycode: kc });
         } else if (op === SS_DELAY_CODE) {
           let digits = '';
           while (offset < buffer.length) {

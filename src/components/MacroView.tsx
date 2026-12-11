@@ -46,6 +46,12 @@ export const MacroView: React.FC<MacroViewProps> = ({
   const [saving, setSaving] = useState(false);
   const lastEventTimeRef = useRef<number>(0);
   const heldKeysRef = useRef<number[]>([]);
+  const macrosRef = useRef<MacroSlot[]>(macros);
+  macrosRef.current = macros;
+  const activeIdxRef = useRef<number>(activeIdx);
+  activeIdxRef.current = activeIdx;
+  const recordDelaysRef = useRef<boolean>(recordDelays);
+  recordDelaysRef.current = recordDelays;
 
   const activeSlot = macros[activeIdx] ?? { index: activeIdx, actions: [] };
 
@@ -57,11 +63,12 @@ export const MacroView: React.FC<MacroViewProps> = ({
 
   const updateActiveActions = useCallback(
     (updater: (prev: MacroAction[]) => MacroAction[]) => {
+      const targetIdx = activeIdxRef.current;
       onChangeMacros((prev) =>
-        prev.map((m) => (m.index === activeIdx ? { ...m, actions: updater(m.actions) } : m)),
+        prev.map((m) => (m.index === targetIdx ? { ...m, actions: updater(m.actions) } : m)),
       );
     },
-    [activeIdx, onChangeMacros],
+    [onChangeMacros],
   );
 
   const flushHeldKeys = useCallback((): MacroSlot[] | null => {
@@ -72,12 +79,13 @@ export const MacroView: React.FC<MacroViewProps> = ({
       type: 'up',
       keycode: kc,
     }));
-    const flushed = macros.map((m) =>
-      m.index === activeIdx ? { ...m, actions: [...m.actions, ...ups] } : m,
+    const targetIdx = activeIdxRef.current;
+    const flushed = macrosRef.current.map((m) =>
+      m.index === targetIdx ? { ...m, actions: [...m.actions, ...ups] } : m,
     );
     updateActiveActions((prev) => [...prev, ...ups]);
     return flushed;
-  }, [activeIdx, macros, updateActiveActions]);
+  }, [updateActiveActions]);
 
   const stopRecording = useCallback((): MacroSlot[] | null => {
     const flushed = flushHeldKeys();
@@ -103,7 +111,7 @@ export const MacroView: React.FC<MacroViewProps> = ({
 
     const computeDelta = (now: number) => {
       const delta =
-        recordDelays && lastEventTimeRef.current > 0
+        recordDelaysRef.current && lastEventTimeRef.current > 0
           ? Math.round(now - lastEventTimeRef.current)
           : 0;
       lastEventTimeRef.current = now;
@@ -226,7 +234,7 @@ export const MacroView: React.FC<MacroViewProps> = ({
       window.removeEventListener('keyup', handleKeyUp, true);
       window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [recording, recordDelays, isMac, updateActiveActions, stopRecording]);
+  }, [recording, isMac, updateActiveActions, stopRecording]);
 
   const addTextStep = () => {
     const clean = textInput.replace(/[^\x20-\x7e]/g, '');

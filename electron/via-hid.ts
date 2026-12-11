@@ -212,7 +212,13 @@ export class Mg65ViaClient {
       this.sendReceiveSync([CMD_MACRO_SET_BUFFER, lastHi, lastLo, 1, 0xff]);
       this.writeBufferSync(CMD_MACRO_SET_BUFFER, data);
     } finally {
-      this.sendReceiveSync([CMD_MACRO_SET_BUFFER, lastHi, lastLo, 1, 0x00]);
+      if (this.isConnected()) {
+        try {
+          this.sendReceiveSync([CMD_MACRO_SET_BUFFER, lastHi, lastLo, 1, 0x00]);
+        } catch {
+          // Preserve original write error if sentinel cleanup fails
+        }
+      }
     }
   }
 

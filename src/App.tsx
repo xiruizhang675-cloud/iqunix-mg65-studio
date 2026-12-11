@@ -227,6 +227,8 @@ export default function App() {
         applyMacros: true,
       });
       setSnapshot(snap);
+      setMacroDraft(structuredClone(snap.macros));
+      setMacrosDirty(false);
       const nextStore = await window.mg65.getStore();
       setStore(nextStore);
       const p = nextStore.profiles.find((item) => item.id === id);
@@ -240,6 +242,8 @@ export default function App() {
     try {
       const snap = await window.mg65.restoreFactoryBackup();
       setSnapshot(snap);
+      setMacroDraft(structuredClone(snap.macros));
+      setMacrosDirty(false);
       notify('已恢复首次连接时备份的出厂配置', 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : '恢复出厂备份失败', 'error');
