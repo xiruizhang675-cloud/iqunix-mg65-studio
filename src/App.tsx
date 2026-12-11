@@ -61,6 +61,10 @@ export default function App() {
     protocolVersion: 0,
   });
   const [snapshot, setSnapshot] = useState<KeyboardSnapshot | null>(null);
+  const [macroDraft, setMacroDraft] = useState<MacroSlot[]>(() =>
+    Array.from({ length: 16 }, (_, i) => ({ index: i, actions: [] })),
+  );
+  const [macrosDirty, setMacrosDirty] = useState(false);
   const [store, setStore] = useState<StoreData>(DEFAULT_STORE);
   const [connecting, setConnecting] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -83,6 +87,8 @@ export default function App() {
       setStatus(res.status);
       if (res.snapshot) {
         setSnapshot(res.snapshot);
+        setMacroDraft(structuredClone(res.snapshot.macros));
+        setMacrosDirty(false);
         setStore(await window.mg65.getStore());
       } else {
         setStore(storeData);
@@ -108,6 +114,8 @@ export default function App() {
 
     const offSnap = window.mg65.onSnapshotUpdated((nextSnap) => {
       setSnapshot(nextSnap);
+      setMacroDraft(structuredClone(nextSnap.macros));
+      setMacrosDirty(false);
       void window.mg65.getStore().then(setStore);
     });
 
@@ -193,10 +201,18 @@ export default function App() {
     }
   };
 
+  const handleChangeMacroDraft = useCallback((updater: (prev: MacroSlot[]) => MacroSlot[]) => {
+    setMacroDraft((prev) => updater(prev));
+    setMacrosDirty(true);
+  }, []);
+
   const handleSaveMacros = async (macros: MacroSlot[]) => {
     try {
       const res = await window.mg65.setMacros(macros);
-      setSnapshot((prev) => (prev ? { ...prev, macros: structuredClone(macros) } : prev));
+      const cloned = structuredClone(macros);
+      setSnapshot((prev) => (prev ? { ...prev, macros: cloned } : prev));
+      setMacroDraft(cloned);
+      setMacrosDirty(false);
       notify(`全部宏已同步至键盘 (${res.bytesUsed}/${res.bufferSize} 字节)`, 'success');
     } catch (err) {
       notify(err instanceof Error ? err.message : '写入宏失败', 'error');
@@ -423,7 +439,10 @@ export default function App() {
             {tab === 'macros' && (
               <MacroView
                 snapshot={snapshot}
+                macros={macroDraft}
+                dirty={macrosDirty}
                 connected={status.connected}
+                onChangeMacros={handleChangeMacroDraft}
                 onSaveMacros={handleSaveMacros}
               />
             )}

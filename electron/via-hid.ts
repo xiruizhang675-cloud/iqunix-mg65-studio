@@ -28,6 +28,7 @@ const CMD_MACRO_GET_COUNT = 0x0c;
 const CMD_MACRO_GET_BUFFER_SIZE = 0x0d;
 const CMD_MACRO_GET_BUFFER = 0x0e;
 const CMD_MACRO_SET_BUFFER = 0x0f;
+const CMD_MACRO_RESET = 0x10;
 const CMD_GET_LAYER_COUNT = 0x11;
 const CMD_KEYMAP_GET_BUFFER = 0x12;
 const CMD_KEYMAP_SET_BUFFER = 0x13;
@@ -191,6 +192,27 @@ export class Mg65ViaClient {
         pkt.push(data[offset + i]);
       }
       this.sendReceiveSync(pkt);
+    }
+  }
+
+  /**
+   * Matches official the-via/app keyboard-api.ts setMacroBytes():
+   * 1. Reset macro buffer (0x10)
+   * 2. Write 0xFF sentinel to last byte (write-in-progress)
+   * 3. Write only active macro bytes in 28-byte chunks (0x0F)
+   * 4. Clear last byte back to 0x00 (write complete)
+   */
+  private writeMacroBufferSync(data: Uint8Array, bufferSize: number): void {
+    const lastOffset = Math.max(0, bufferSize - 1);
+    const lastHi = (lastOffset >> 8) & 0xff;
+    const lastLo = lastOffset & 0xff;
+
+    this.sendReceiveSync([CMD_MACRO_RESET]);
+    try {
+      this.sendReceiveSync([CMD_MACRO_SET_BUFFER, lastHi, lastLo, 1, 0xff]);
+      this.writeBufferSync(CMD_MACRO_SET_BUFFER, data);
+    } finally {
+      this.sendReceiveSync([CMD_MACRO_SET_BUFFER, lastHi, lastLo, 1, 0x00]);
     }
   }
 
@@ -381,7 +403,7 @@ export class Mg65ViaClient {
         this.cachedMacroCount,
         this.cachedMacroBufSize,
       );
-      this.writeBufferSync(CMD_MACRO_SET_BUFFER, bytes);
+      this.writeMacroBufferSync(bytes, this.cachedMacroBufSize);
       return { bytesUsed, bufferSize: this.cachedMacroBufSize };
     });
   }
@@ -452,7 +474,7 @@ export class Mg65ViaClient {
           this.cachedMacroCount,
           this.cachedMacroBufSize,
         );
-        this.writeBufferSync(CMD_MACRO_SET_BUFFER, bytes);
+        this.writeMacroBufferSync(bytes, this.cachedMacroBufSize);
       }
     });
   }

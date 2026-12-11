@@ -117,7 +117,9 @@ const BASIC_ENTRIES: Array<[number, string, string, string, string?]> = [
   [0x0061, 'KC_P9', 'Num9', '小键盘 9'],
   [0x0062, 'KC_P0', 'Num0', '小键盘 0'],
   [0x0063, 'KC_PDOT', 'Num.', '小键盘 .'],
+  [0x0064, 'KC_NUBS', '\\', 'ISO 反斜杠 / § (KC_NUBS)'],
   [0x0065, 'KC_APP', 'Menu', '右键菜单键 Menu'],
+  [0x0067, 'KC_PEQL', 'Num=', '小键盘 = (Apple)'],
   [0x0068, 'KC_F13', 'F13', '扩展功能键 F13'],
   [0x0069, 'KC_F14', 'F14', '扩展功能键 F14'],
   [0x006a, 'KC_F15', 'F15', '扩展功能键 F15'],
@@ -193,10 +195,16 @@ for (let i = 0; i < 4; i++) {
 for (let i = 0; i < 4; i++) {
   LAYER_ENTRIES.push([0x52c0 + i, `TT(${i})`, `TT(${i})`, `按住切换 / 连击锁定 Layer ${i}`]);
 }
+LAYER_ENTRIES.push([0x7700, 'FN_MO13', 'FN13', 'VIA v11 层切换 FN_MO13 (0x7700)']);
+LAYER_ENTRIES.push([0x7701, 'FN_MO23', 'FN23', 'VIA v11 层切换 FN_MO23 (0x7701)']);
+
+// VIA v11 (QMK protocol 11, used by IQUNIX MG series):
+// 0x7700 = FN_MO13, 0x7701 = FN_MO23, 0x7702..0x7711 = MACRO(0)..MACRO(15)
+export const VIA_V11_MACRO_BASE = 0x7702;
 
 const MACRO_ENTRIES: Array<[number, string, string, string]> = [];
 for (let i = 0; i < 16; i++) {
-  MACRO_ENTRIES.push([0x7700 + i, `MACRO(${i})`, `宏 M${i}`, `触发自定义宏槽位 M${i}`]);
+  MACRO_ENTRIES.push([VIA_V11_MACRO_BASE + i, `MACRO(${i})`, `宏 M${i}`, `触发自定义宏槽位 M${i}`]);
 }
 
 const SPECIAL_ENTRIES: Array<[number, string, string, string]> = [
@@ -376,7 +384,29 @@ export const DOM_CODE_TO_QMK: Record<string, number> = {
   Numpad1: 0x59, Numpad2: 0x5a, Numpad3: 0x5b, Numpad4: 0x5c, Numpad5: 0x5d,
   Numpad6: 0x5e, Numpad7: 0x5f, Numpad8: 0x60, Numpad9: 0x61, Numpad0: 0x62,
   NumpadDecimal: 0x63,
+  IntlBackslash: 0x64,
   ContextMenu: 0x65,
+  NumpadEqual: 0x67,
+  F13: 0x68, F14: 0x69, F15: 0x6a, F16: 0x6b,
+  F17: 0x6c, F18: 0x6d, F19: 0x6e, F20: 0x6f,
   ControlLeft: 0xe0, ShiftLeft: 0xe1, AltLeft: 0xe2, MetaLeft: 0xe3,
   ControlRight: 0xe4, ShiftRight: 0xe5, AltRight: 0xe6, MetaRight: 0xe7,
 };
+
+const MAC_KEY_LABELS: Record<number, string> = {
+  0x00e0: '⌃ LCtrl',
+  0x00e1: '⇧ LShift',
+  0x00e2: '⌥ LOpt',
+  0x00e3: '⌘ LCmd',
+  0x00e4: '⌃ RCtrl',
+  0x00e5: '⇧ RShift',
+  0x00e6: '⌥ ROpt',
+  0x00e7: '⌘ RCmd',
+};
+
+export function formatPlatformKeyLabel(code: number, isMac: boolean): string {
+  if (isMac && MAC_KEY_LABELS[code]) {
+    return MAC_KEY_LABELS[code];
+  }
+  return describeKeycode(code).label;
+}

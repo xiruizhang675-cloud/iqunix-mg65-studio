@@ -232,6 +232,7 @@ export interface Mg65Api {
   updateSettings: (patch: Partial<AppSettings>) => Promise<StoreData>;
   listRunningWindows: () => Promise<RunningWindowInfo[]>;
   setWindowTheme: (theme: ThemeMode) => Promise<void>;
+  setMacroRecordingMode: (enabled: boolean) => Promise<void>;
   minimizeToTray: () => Promise<void>;
   onDeviceStatusChange: (cb: (status: DeviceStatus) => void) => () => void;
   onSnapshotUpdated: (cb: (snapshot: KeyboardSnapshot) => void) => () => void;

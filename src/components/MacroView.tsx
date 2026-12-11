@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Circle,
   Clock,
@@ -9,27 +9,35 @@ import {
   Type,
   Zap,
 } from 'lucide-react';
-import { describeKeycode, DOM_CODE_TO_QMK } from '../../shared/keycodes';
-import { estimateMacroBytes } from '../../shared/macro-codec';
+import { DOM_CODE_TO_QMK, formatPlatformKeyLabel } from '../../shared/keycodes';
+import { estimateMacroBytes, MAX_VIA_V11_DELAY_MS } from '../../shared/macro-codec';
 import type { KeyboardSnapshot, MacroAction, MacroSlot } from '../../shared/types';
 
 interface MacroViewProps {
   snapshot: KeyboardSnapshot | null;
+  macros: MacroSlot[];
+  dirty: boolean;
   connected: boolean;
+  onChangeMacros: (updater: (prev: MacroSlot[]) => MacroSlot[]) => void;
   onSaveMacros: (macros: MacroSlot[]) => Promise<void>;
 }
 
+const MODIFIER_CODES = new Set([0xe0, 0xe1, 0xe2, 0xe3, 0xe4, 0xe5, 0xe6, 0xe7]);
+const META_CODES = new Set([0xe3, 0xe7]);
+const CAPS_LOCK_CODE = 0x39;
+
 export const MacroView: React.FC<MacroViewProps> = ({
   snapshot,
+  macros,
+  dirty,
   connected,
+  onChangeMacros,
   onSaveMacros,
 }) => {
+  const isMac = window.mg65?.platform === 'darwin';
   const macroCount = snapshot?.macroCount ?? 16;
   const bufferSize = snapshot?.macroBufferSize ?? 512;
 
-  const [macros, setMacros] = useState<MacroSlot[]>(() =>
-    Array.from({ length: 16 }, (_, i) => ({ index: i, actions: [] })),
-  );
   const [activeIdx, setActiveIdx] = useState(0);
   const [recording, setRecording] = useState(false);
   const [recordDelays, setRecordDelays] = useState(true);
@@ -37,12 +45,7 @@ export const MacroView: React.FC<MacroViewProps> = ({
   const [delayInput, setDelayInput] = useState('50');
   const [saving, setSaving] = useState(false);
   const lastEventTimeRef = useRef<number>(0);
-
-  useEffect(() => {
-    if (snapshot?.macros) {
-      setMacros(structuredClone(snapshot.macros));
-    }
-  }, [snapshot?.macros]);
+  const heldKeysRef = useRef<number[]>([]);
 
   const activeSlot = macros[activeIdx] ?? { index: activeIdx, actions: [] };
 
@@ -52,15 +55,60 @@ export const MacroView: React.FC<MacroViewProps> = ({
   );
   const usagePct = Math.min(100, Math.round((bytesUsed / bufferSize) * 100));
 
-  const updateActiveActions = (updater: (prev: MacroAction[]) => MacroAction[]) => {
-    setMacros((prev) =>
-      prev.map((m) => (m.index === activeIdx ? { ...m, actions: updater(m.actions) } : m)),
+  const updateActiveActions = useCallback(
+    (updater: (prev: MacroAction[]) => MacroAction[]) => {
+      onChangeMacros((prev) =>
+        prev.map((m) => (m.index === activeIdx ? { ...m, actions: updater(m.actions) } : m)),
+      );
+    },
+    [activeIdx, onChangeMacros],
+  );
+
+  const flushHeldKeys = useCallback((): MacroSlot[] | null => {
+    const remaining = heldKeysRef.current;
+    if (remaining.length === 0) return null;
+    heldKeysRef.current = [];
+    const ups: MacroAction[] = [...remaining].reverse().map((kc) => ({
+      type: 'up',
+      keycode: kc,
+    }));
+    const flushed = macros.map((m) =>
+      m.index === activeIdx ? { ...m, actions: [...m.actions, ...ups] } : m,
     );
-  };
+    updateActiveActions((prev) => [...prev, ...ups]);
+    return flushed;
+  }, [activeIdx, macros, updateActiveActions]);
+
+  const stopRecording = useCallback((): MacroSlot[] | null => {
+    const flushed = flushHeldKeys();
+    setRecording(false);
+    return flushed;
+  }, [flushHeldKeys]);
+
+  // Disable native app menu accelerators (Cmd+C/V/X/A/Z/W/H/M/Q on macOS,
+  // Ctrl+R/W on Windows) while recording, and always restore on stop/unmount.
+  useEffect(() => {
+    void window.mg65.setMacroRecordingMode(recording);
+    return () => {
+      if (recording) {
+        void window.mg65.setMacroRecordingMode(false);
+      }
+    };
+  }, [recording]);
 
   useEffect(() => {
     if (!recording) return;
     lastEventTimeRef.current = 0;
+    heldKeysRef.current = [];
+
+    const computeDelta = (now: number) => {
+      const delta =
+        recordDelays && lastEventTimeRef.current > 0
+          ? Math.round(now - lastEventTimeRef.current)
+          : 0;
+      lastEventTimeRef.current = now;
+      return delta >= 15 ? Math.min(MAX_VIA_V11_DELAY_MS, delta) : 0;
+    };
 
     const handleKeyDown = (e: KeyboardEvent) => {
       e.preventDefault();
@@ -69,18 +117,42 @@ export const MacroView: React.FC<MacroViewProps> = ({
       const kc = DOM_CODE_TO_QMK[e.code];
       if (!kc) return;
 
-      const now = performance.now();
-      const delta =
-        recordDelays && lastEventTimeRef.current > 0
-          ? Math.round(now - lastEventTimeRef.current)
-          : 0;
-      lastEventTimeRef.current = now;
+      const delta = computeDelta(performance.now());
 
+      // macOS CapsLock only fires keydown on engage and keyup on disengage;
+      // record it as an atomic tap so it never gets left stuck down.
+      if (isMac && kc === CAPS_LOCK_CODE) {
+        updateActiveActions((prev) => {
+          const next = [...prev];
+          if (delta > 0) next.push({ type: 'delay', ms: delta });
+          next.push({ type: 'tap', keycode: CAPS_LOCK_CODE });
+          return next;
+        });
+        return;
+      }
+
+      const alreadyHeld = heldKeysRef.current.includes(kc);
+      const metaHeld = heldKeysRef.current.some((k) => META_CODES.has(k));
+
+      if (alreadyHeld) {
+        // On macOS, releasing a non-modifier while holding Cmd never fires keyup.
+        // If the user presses the same key again while still holding Cmd, close
+        // the previous press before starting the new one.
+        if (isMac && metaHeld && !MODIFIER_CODES.has(kc)) {
+          updateActiveActions((prev) => {
+            const next = [...prev, { type: 'up' as const, keycode: kc }];
+            if (delta > 0) next.push({ type: 'delay', ms: delta });
+            next.push({ type: 'down', keycode: kc });
+            return next;
+          });
+        }
+        return;
+      }
+
+      heldKeysRef.current = [...heldKeysRef.current, kc];
       updateActiveActions((prev) => {
         const next = [...prev];
-        if (delta >= 15) {
-          next.push({ type: 'delay', ms: Math.min(5000, delta) });
-        }
+        if (delta > 0) next.push({ type: 'delay', ms: delta });
         next.push({ type: 'down', keycode: kc });
         return next;
       });
@@ -92,30 +164,69 @@ export const MacroView: React.FC<MacroViewProps> = ({
       const kc = DOM_CODE_TO_QMK[e.code];
       if (!kc) return;
 
-      const now = performance.now();
-      const delta =
-        recordDelays && lastEventTimeRef.current > 0
-          ? Math.round(now - lastEventTimeRef.current)
-          : 0;
-      lastEventTimeRef.current = now;
+      if (isMac && kc === CAPS_LOCK_CODE && !heldKeysRef.current.includes(CAPS_LOCK_CODE)) {
+        const delta = computeDelta(performance.now());
+        updateActiveActions((prev) => {
+          const next = [...prev];
+          if (delta > 0) next.push({ type: 'delay', ms: delta });
+          next.push({ type: 'tap', keycode: CAPS_LOCK_CODE });
+          return next;
+        });
+        return;
+      }
 
+      // macOS Chromium/Cocoa never dispatches keyup for non-modifier keys while
+      // Meta (Command) is held. Synthesize their keyup in reverse order when
+      // Command is released so macros like Cmd+C never stick the letter key down.
+      if (isMac && META_CODES.has(kc)) {
+        const swallowedKeys = heldKeysRef.current.filter((k) => !MODIFIER_CODES.has(k));
+        const metaWasHeld = heldKeysRef.current.includes(kc);
+        if (swallowedKeys.length === 0 && !metaWasHeld) return;
+
+        const delta = computeDelta(performance.now());
+        heldKeysRef.current = heldKeysRef.current.filter(
+          (k) => k !== kc && MODIFIER_CODES.has(k),
+        );
+
+        updateActiveActions((prev) => {
+          const next = [...prev];
+          if (delta > 0) next.push({ type: 'delay', ms: delta });
+          for (let i = swallowedKeys.length - 1; i >= 0; i--) {
+            next.push({ type: 'up', keycode: swallowedKeys[i] });
+          }
+          if (metaWasHeld) {
+            next.push({ type: 'up', keycode: kc });
+          }
+          return next;
+        });
+        return;
+      }
+
+      if (!heldKeysRef.current.includes(kc)) return;
+      heldKeysRef.current = heldKeysRef.current.filter((k) => k !== kc);
+
+      const delta = computeDelta(performance.now());
       updateActiveActions((prev) => {
         const next = [...prev];
-        if (delta >= 15) {
-          next.push({ type: 'delay', ms: Math.min(5000, delta) });
-        }
+        if (delta > 0) next.push({ type: 'delay', ms: delta });
         next.push({ type: 'up', keycode: kc });
         return next;
       });
     };
 
+    const handleWindowBlur = () => {
+      stopRecording();
+    };
+
     window.addEventListener('keydown', handleKeyDown, true);
     window.addEventListener('keyup', handleKeyUp, true);
+    window.addEventListener('blur', handleWindowBlur);
     return () => {
       window.removeEventListener('keydown', handleKeyDown, true);
       window.removeEventListener('keyup', handleKeyUp, true);
+      window.removeEventListener('blur', handleWindowBlur);
     };
-  }, [recording, recordDelays, activeIdx]);
+  }, [recording, recordDelays, isMac, updateActiveActions, stopRecording]);
 
   const addTextStep = () => {
     const clean = textInput.replace(/[^\x20-\x7e]/g, '');
@@ -125,7 +236,7 @@ export const MacroView: React.FC<MacroViewProps> = ({
   };
 
   const addDelayStep = () => {
-    const ms = Math.max(10, Math.min(10000, parseInt(delayInput, 10) || 50));
+    const ms = Math.max(1, Math.min(MAX_VIA_V11_DELAY_MS, parseInt(delayInput, 10) || 50));
     updateActiveActions((prev) => [...prev, { type: 'delay', ms }]);
   };
 
@@ -145,11 +256,23 @@ export const MacroView: React.FC<MacroViewProps> = ({
     if (act.type === 'delay') {
       return { badge: '延迟', tone: '#8d6e5c', label: `${act.ms} ms` };
     }
-    const info = describeKeycode(act.keycode);
-    if (act.type === 'down') return { badge: '按下', tone: '#526656', label: info.label };
-    if (act.type === 'up') return { badge: '抬起', tone: '#787168', label: info.label };
-    return { badge: '点按', tone: '#526656', label: info.label };
+    const label = formatPlatformKeyLabel(act.keycode, isMac);
+    if (act.type === 'down') return { badge: '按下', tone: '#526656', label };
+    if (act.type === 'up') return { badge: '抬起', tone: '#787168', label };
+    return { badge: '点按', tone: '#526656', label };
   };
+
+  const presetShortcuts = isMac
+    ? [
+        { label: '+ ⌘+C', keys: [0xe3, 0x06] },
+        { label: '+ ⌘+V', keys: [0xe3, 0x19] },
+        { label: '+ ⌘+⇧+4', keys: [0xe3, 0xe1, 0x21] },
+      ]
+    : [
+        { label: '+ Ctrl+C', keys: [0xe0, 0x06] },
+        { label: '+ Ctrl+V', keys: [0xe0, 0x19] },
+        { label: '+ Win+Shift+S', keys: [0xe3, 0xe1, 0x16] },
+      ];
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
@@ -200,22 +323,30 @@ export const MacroView: React.FC<MacroViewProps> = ({
           </div>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-primary"
-          disabled={!connected || saving || bytesUsed > bufferSize}
-          onClick={async () => {
-            setSaving(true);
-            try {
-              await onSaveMacros(macros);
-            } finally {
-              setSaving(false);
-            }
-          }}
-        >
-          <Save size={14} />
-          {saving ? '正在写入...' : '同步全部宏到键盘'}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {dirty && (
+            <span style={{ fontSize: 12, color: 'var(--md-primary)', fontWeight: 500 }}>
+              有未同步修改
+            </span>
+          )}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!connected || saving || bytesUsed > bufferSize}
+            onClick={async () => {
+              const toSave = recording ? (stopRecording() ?? macros) : macros;
+              setSaving(true);
+              try {
+                await onSaveMacros(toSave);
+              } finally {
+                setSaving(false);
+              }
+            }}
+          >
+            <Save size={14} />
+            {saving ? '正在写入...' : '同步全部宏到键盘'}
+          </button>
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: '214px 1fr', gap: 18 }}>
@@ -233,7 +364,7 @@ export const MacroView: React.FC<MacroViewProps> = ({
                   key={m.index}
                   type="button"
                   onClick={() => {
-                    setRecording(false);
+                    stopRecording();
                     setActiveIdx(m.index);
                   }}
                   style={{
@@ -313,7 +444,14 @@ export const MacroView: React.FC<MacroViewProps> = ({
               <button
                 type="button"
                 className={`btn btn-sm ${recording ? 'btn-danger' : 'btn-primary'}`}
-                onClick={() => setRecording((r) => !r)}
+                onClick={(e) => {
+                  e.currentTarget.blur();
+                  if (recording) {
+                    stopRecording();
+                  } else {
+                    setRecording(true);
+                  }
+                }}
               >
                 {recording ? <Square size={12} /> : <Circle size={12} />}
                 {recording ? '停止录制...' : '实时按键录制'}
@@ -322,7 +460,10 @@ export const MacroView: React.FC<MacroViewProps> = ({
               <button
                 type="button"
                 className="btn btn-sm"
-                onClick={() => updateActiveActions(() => [])}
+                onClick={() => {
+                  stopRecording();
+                  updateActiveActions(() => []);
+                }}
               >
                 <Trash2 size={13} />
                 清空
@@ -339,6 +480,9 @@ export const MacroView: React.FC<MacroViewProps> = ({
                 style={{ width: 205, height: 32 }}
                 placeholder="输入 ASCII 文本短语..."
                 value={textInput}
+                onFocus={() => {
+                  if (recording) stopRecording();
+                }}
                 onChange={(e) => setTextInput(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') addTextStep();
@@ -355,9 +499,12 @@ export const MacroView: React.FC<MacroViewProps> = ({
                 className="input-field"
                 style={{ width: 74, height: 32, fontFamily: 'var(--font-mono)' }}
                 type="number"
-                min={10}
-                max={10000}
+                min={1}
+                max={MAX_VIA_V11_DELAY_MS}
                 value={delayInput}
+                onFocus={() => {
+                  if (recording) stopRecording();
+                }}
                 onChange={(e) => setDelayInput(e.target.value)}
               />
               <span style={{ fontSize: 12, color: 'var(--md-on-surface-muted)' }}>ms</span>
@@ -368,19 +515,16 @@ export const MacroView: React.FC<MacroViewProps> = ({
 
             <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginLeft: 'auto' }}>
               <Zap size={14} color="var(--md-primary)" />
-              <button type="button" className="btn btn-sm" onClick={() => addPresetShortcut([0xe0, 0x06])}>
-                + Ctrl+C
-              </button>
-              <button type="button" className="btn btn-sm" onClick={() => addPresetShortcut([0xe0, 0x19])}>
-                + Ctrl+V
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => addPresetShortcut([0xe3, 0xe1, 0x16])}
-              >
-                + Win+Shift+S
-              </button>
+              {presetShortcuts.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => addPresetShortcut(preset.keys)}
+                >
+                  {preset.label}
+                </button>
+              ))}
             </div>
           </div>
 

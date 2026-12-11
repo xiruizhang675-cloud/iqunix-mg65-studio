@@ -26,6 +26,8 @@ import type {
 let mainWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let isQuitting = false;
+let isMacroRecording = false;
+let savedNonMacMenu: Menu | null = null;
 
 const via = new Mg65ViaClient();
 let store: LocalStore;
@@ -298,7 +300,16 @@ function createWindow(): void {
     }
   });
 
+  mainWindow.on('blur', () => {
+    if (isMacroRecording) {
+      setMacroRecordingMenu(false);
+    }
+  });
+
   mainWindow.on('closed', () => {
+    if (isMacroRecording) {
+      setMacroRecordingMenu(false);
+    }
     mainWindow = null;
   });
 }
@@ -347,6 +358,31 @@ function setupMacAppMenu(): void {
     },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function setMacroRecordingMenu(enabled: boolean): void {
+  if (isMacroRecording === enabled) return;
+  isMacroRecording = enabled;
+
+  if (process.platform === 'darwin') {
+    if (enabled) {
+      // Remove all native Cmd+C/V/X/A/Z/W/H/M/Q accelerators while recording
+      // so macOS delivers every key combination directly to the renderer.
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([{ label: app.name, submenu: [] }]),
+      );
+    } else {
+      setupMacAppMenu();
+    }
+  } else {
+    if (enabled) {
+      savedNonMacMenu = Menu.getApplicationMenu();
+      Menu.setApplicationMenu(null);
+    } else {
+      Menu.setApplicationMenu(savedNonMacMenu);
+      savedNonMacMenu = null;
+    }
+  }
 }
 
 function registerIpc(): void {
@@ -497,6 +533,10 @@ function registerIpc(): void {
 
   ipcMain.handle('window:set-theme', (_e, theme: ThemeMode) => {
     applyWindowTheme(theme);
+  });
+
+  ipcMain.handle('window:set-macro-recording', (_e, enabled: boolean) => {
+    setMacroRecordingMenu(Boolean(enabled));
   });
 
   ipcMain.handle('window:minimize-to-tray', () => {
