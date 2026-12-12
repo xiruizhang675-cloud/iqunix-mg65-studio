@@ -15,13 +15,9 @@
 
 <br />
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/preview-dark.png" />
-  <source media="(prefers-color-scheme: light)" srcset="./docs/assets/preview-light.png" />
-  <img src="./docs/assets/preview-light.png" width="900" alt="Magi Studio 主界面预览" />
-</picture>
+<img src="./docs/assets/preview-light.png" width="900" alt="Magi Studio 主界面预览（白天模式）" />
 
-<sub>自动跟随 GitHub 深浅色外观切换展示 · 原生支持 Apple Silicon / Intel Mac 与 Windows</sub>
+<sub>Material 3 温润米白与莫兰迪配色 · 支持白天 / 深夜双主题一键切换 · 原生支持 Apple Silicon / Intel Mac 与 Windows</sub>
 
 </div>
 
