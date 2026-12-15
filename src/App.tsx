@@ -14,6 +14,7 @@ import {
 import type {
   DeviceStatus,
   KeyboardSnapshot,
+  LightingSceneId,
   LightingState,
   MacroSlot,
   MgModelId,
@@ -200,6 +201,22 @@ export default function App() {
       notify(err instanceof Error ? err.message : '更新灯效失败', 'error');
     }
   };
+
+  const handleUpdateLightingPrefs = useCallback(
+    async (patch: {
+      lightingScene?: LightingSceneId;
+      showcaseLighting?: { brightness: number; speed: number };
+      customLighting?: LightingState;
+    }) => {
+      try {
+        const updated = await window.mg65.updateSettings(patch);
+        setStore(updated);
+      } catch {
+        // ignore persistence error
+      }
+    },
+    [],
+  );
 
   const handleChangeMacroDraft = useCallback((updater: (prev: MacroSlot[]) => MacroSlot[]) => {
     setMacroDraft((prev) => updater(prev));
@@ -437,7 +454,11 @@ export default function App() {
                 theme={theme}
                 snapshot={snapshot}
                 connected={status.connected}
+                savedScene={store.settings.lightingScene}
+                savedShowcaseLighting={store.settings.showcaseLighting}
+                savedCustomLighting={store.settings.customLighting}
                 onUpdateLighting={handleUpdateLighting}
+                onUpdateLightingPrefs={handleUpdateLightingPrefs}
               />
             )}
             {tab === 'macros' && (

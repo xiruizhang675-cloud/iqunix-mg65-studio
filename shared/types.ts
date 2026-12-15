@@ -182,6 +182,8 @@ export interface AutoSwitchRule {
 
 export type ThemeMode = 'light' | 'dark';
 
+export type LightingSceneId = 'showcase' | 'quiet' | 'custom';
+
 export interface AppSettings {
   selectedModelId: MgModelId;
   theme: ThemeMode;
@@ -189,6 +191,9 @@ export interface AppSettings {
   autoSwitchEnabled: boolean;
   activeProfileId: string | null;
   fallbackProfileId: string | null;
+  lightingScene?: LightingSceneId;
+  showcaseLighting?: { brightness: number; speed: number };
+  customLighting?: LightingState;
 }
 
 export interface FactoryBackup {

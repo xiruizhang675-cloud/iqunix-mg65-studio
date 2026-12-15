@@ -387,10 +387,8 @@ export class Mg65ViaClient {
         this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 3, next.speed]);
       } else {
         this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 2, next.effect]);
-        if (!prev || prev.brightness !== next.brightness) {
+        if (next.effect !== 0) {
           this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 1, next.brightness]);
-        }
-        if (!prev || prev.speed !== next.speed) {
           this.sendReceiveSync([CMD_CUSTOM_SET_VALUE, RGB_CHANNEL, 3, next.speed]);
         }
       }
