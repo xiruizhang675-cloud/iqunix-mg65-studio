@@ -2,7 +2,7 @@
   "name": "iqunix-mg65-studio",
   "version": "1.4.0",
   "description": "Magi Studio — Local native desktop configurator for IQUNIX Magi / MG Series (MG65 / MG75 / MG96 & Pro) keyboards over VIA v11 Raw HID",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "author": "zhangxirui",
   "homepage": "https://github.com/xiruizhang675-cloud/iqunix-mg65-studio#readme",
   "repository": {

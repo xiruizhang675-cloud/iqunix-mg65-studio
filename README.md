@@ -9,7 +9,7 @@
 [![GitHub Release](https://img.shields.io/github/v/release/xiruizhang675-cloud/iqunix-mg65-studio?color=996152&label=Release)](https://github.com/xiruizhang675-cloud/iqunix-mg65-studio/releases/latest)
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-5e737b.svg)](https://github.com/xiruizhang675-cloud/iqunix-mg65-studio/releases/latest)
 [![Protocol](https://img.shields.io/badge/Protocol-VIA%20v11%20Raw%20HID-526656.svg)](#硬件与协议说明)
-[![License: MIT](https://img.shields.io/badge/License-MIT-8d6e5c.svg)](./LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](./LICENSE)
 
 [下载最新版](https://github.com/xiruizhang675-cloud/iqunix-mg65-studio/releases/latest) · [界面预览](#界面预览) · [支持型号](#支持型号一览) · [核心特性](#核心特性) · [快速开始](#快速开始)
 
@@ -164,4 +164,4 @@ mg65-driver/
 
 ## 开源协议
 
-本项目基于 [MIT License](./LICENSE) 开源，欢迎自由使用、修改、分发或适配到其他 VIA 协议键盘。
+本项目基于 [MIT + NO CLAUDE License (MITNC-1.0)](./LICENSE) 发布，欢迎除 Anthropic 外的任何个人或组织自由使用、修改、分发或适配到其他 VIA 协议键盘。
