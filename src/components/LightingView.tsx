@@ -248,7 +248,23 @@ export const LightingView: React.FC<LightingViewProps> = ({
   };
 
   const handleSelectScene = (nextScene: LightingSceneId) => {
-    if (nextScene === scene) return;
+    if (nextScene === scene) {
+      // Allow clicking the active preset card again to force-resync hardware
+      if (nextScene === 'showcase') {
+        commitLighting({
+          ...draft,
+          effect: SHOWCASE_EFFECT_ID,
+          brightness: showcaseTune.brightness,
+          speed: showcaseTune.speed,
+        });
+      } else if (nextScene === 'quiet') {
+        commitLighting({
+          ...draft,
+          effect: 0,
+        });
+      }
+      return;
+    }
 
     // Preserve current non-preset lighting as custom memory when leaving custom
     let nextMemory = customMemory;

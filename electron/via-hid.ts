@@ -85,7 +85,13 @@ export class Mg65ViaClient {
   }
 
   public checkPresence(): boolean {
-    return Boolean(this.findViaEndpoint());
+    const ep = this.findViaEndpoint();
+    // If USB re-enumerated to a new device path (e.g. after sleep/reboot/replug),
+    // close the stale handle so hotplug polling immediately opens a fresh one.
+    if (this.device && ep && ep.path && this.devicePath && ep.path !== this.devicePath) {
+      this.disconnect();
+    }
+    return Boolean(ep);
   }
 
   public disconnect(): void {
@@ -98,10 +104,22 @@ export class Mg65ViaClient {
       this.device = null;
     }
     this.devicePath = null;
+    this.lastLighting = null;
     this.status = {
       ...this.status,
       connected: false,
     };
+  }
+
+  private drainStaleReports(dev: HID.HID): void {
+    for (let i = 0; i < 8; i++) {
+      try {
+        const stale = dev.readTimeout(0);
+        if (!stale || stale.length === 0) break;
+      } catch {
+        break;
+      }
+    }
   }
 
   private ensureOpen(): HID.HID {
@@ -129,6 +147,7 @@ export class Mg65ViaClient {
     }
     this.device = dev;
     this.devicePath = ep.path;
+    this.drainStaleReports(dev);
     const productName = ep.product || 'IQUNIX MG Mechanical Keyboard';
     this.status = {
       connected: true,
@@ -143,27 +162,53 @@ export class Mg65ViaClient {
     return dev;
   }
 
-  private sendReceiveSync(payload: number[]): number[] {
+  private sendReceiveAttempt(payload: number[]): number[] {
     const dev = this.ensureOpen();
     const out = new Array<number>(PACKET_SIZE + 1).fill(0);
-    out[0] = 0x00; // Windows Report ID 0
+    out[0] = 0x00; // Report ID 0
     for (let i = 0; i < Math.min(payload.length, PACKET_SIZE); i++) {
       out[i + 1] = payload[i] & 0xff;
     }
+    const expectedCmd = (payload[0] ?? 0) & 0xff;
 
-    try {
-      dev.write(out);
-      const raw = dev.readTimeout(1200);
+    dev.write(out);
+
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const raw = dev.readTimeout(attempt === 0 ? 1200 : 250);
       if (!raw || raw.length === 0) {
         throw new Error('设备响应超时');
       }
-      if (raw.length === PACKET_SIZE + 1 && raw[0] === 0x00) {
-        return raw.slice(1);
+      const reply =
+        raw.length === PACKET_SIZE + 1 && raw[0] === 0x00
+          ? raw.slice(1)
+          : raw.slice(0, PACKET_SIZE);
+
+      // Accept matching command echo or VIA id_unhandled (0xFF); skip any stale frame
+      if (reply[0] === expectedCmd || reply[0] === 0xff) {
+        return reply;
       }
-      return raw.slice(0, PACKET_SIZE);
-    } catch (err) {
+    }
+
+    throw new Error('设备回包错位，请重新连接键盘');
+  }
+
+  private sendReceiveSync(payload: number[]): number[] {
+    const hadOpenHandle = this.device !== null;
+    try {
+      return this.sendReceiveAttempt(payload);
+    } catch (firstErr) {
       this.disconnect();
-      throw err;
+      // If an existing HID handle went stale (e.g. after sleep/reboot/USB reset),
+      // reopen once and retry transparently before surfacing an error.
+      if (hadOpenHandle && this.findViaEndpoint()) {
+        try {
+          return this.sendReceiveAttempt(payload);
+        } catch (retryErr) {
+          this.disconnect();
+          throw retryErr;
+        }
+      }
+      throw firstErr;
     }
   }
 

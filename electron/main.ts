@@ -5,6 +5,7 @@ import {
   ipcMain,
   Menu,
   nativeImage,
+  powerMonitor,
   Tray,
 } from 'electron';
 import fs from 'node:fs';
@@ -414,7 +415,15 @@ function registerIpc(): void {
   );
 
   ipcMain.handle('mg65:set-lighting', async (_e, lighting: LightingState, save = true) => {
-    await via.setLighting(lighting, save);
+    try {
+      await via.setLighting(lighting, save);
+    } catch (err) {
+      if (!via.isConnected()) {
+        sendToRenderer('mg65:status-changed', via.getStatus());
+        rebuildTrayMenu();
+      }
+      throw err;
+    }
   });
 
   ipcMain.handle('mg65:set-macros', async (_e, macros: MacroSlot[]) => {
@@ -580,6 +589,17 @@ if (!gotLock) {
 
     syncWatcherState();
     startHotplugPolling();
+
+    // After OS sleep/hibernation resume, USB HID handles can become zombie handles
+    // on Windows & macOS. Proactively drop the stale handle so hotplug polling
+    // immediately opens a clean endpoint and refreshes the keyboard snapshot.
+    powerMonitor.on('resume', () => {
+      if (via.isConnected()) {
+        via.disconnect();
+        sendToRenderer('mg65:status-changed', via.getStatus());
+        rebuildTrayMenu();
+      }
+    });
   });
 
   app.on('activate', () => {
